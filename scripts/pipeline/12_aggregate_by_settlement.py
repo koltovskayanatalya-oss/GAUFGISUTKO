@@ -143,7 +143,8 @@ def run_qgis():
     results = []
     methods = Counter()
     agg = defaultdict(lambda: {
-        "mnos": set(), "rows": 0, "stko": 0, "rtko": 0, "kgo": 0,
+        "mnos": set(), "types": Counter(), "oktmos": Counter(),
+        "rows": 0, "stko": 0, "rtko": 0, "kgo": 0,
         "cond": 0, "cap": 0.0, "f_sum": 0.0,
         "base": 0.0, "cal": 0.0, "cap_t": 0.0, "model": 0.0,
     })
@@ -208,8 +209,12 @@ def run_qgis():
         results.append((fid, np_clean, np_type, np_oktmo, method))
         methods[method] += 1
 
-        k = (mo, np_clean, np_type, np_oktmo)
+        k = (mo, np_clean)
         a = agg[k]
+        if np_type:
+            a["types"][np_type] += 1
+        if np_oktmo:
+            a["oktmos"][np_oktmo] += 1
         a["mnos"].add(mno_id)
         a["rows"] += 1
         stream = txt(f["_Тип контейнера (бункера)"])
@@ -252,7 +257,9 @@ def run_qgis():
 
     os.makedirs(OUT_DIR, exist_ok=True)
     rows_out = []
-    for (mo, np_clean, np_type, np_oktmo), a in agg.items():
+    for (mo, np_clean), a in agg.items():
+        np_type = a["types"].most_common(1)[0][0] if a["types"] else ""
+        np_oktmo = a["oktmos"].most_common(1)[0][0] if a["oktmos"] else ""
         rows_out.append({
             "МО": mo,
             "НП": np_clean,
