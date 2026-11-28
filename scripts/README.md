@@ -24,8 +24,9 @@ scripts/
 | 8 | `pipeline/09_fill_with_excluded_dates_stage4.py` | Исключённые даты: 182 | то же |
 | 9 | `pipeline/11_fill_remaining_stage5.py` | Остаток: 2 459; статус частоты | то же, `freq_status` |
 | 10 | `pipeline/10_calc_mass_scenarios.py` | Массы (4 варианта), коэффициенты МО | `mass_base_t`, `mass_cal_t`, `mass_cal_cap_t`, `mass_model_t`, `mass_scale_mo` |
-| 11 | `analysis/A1…A3` | Анализ, подбор параметров, итоговые таблицы | нет (вне QGIS) |
-| 12 | `report/build_technical_report.py` | Сборка технического отчёта | нет (вне QGIS) |
+| 11 | `pipeline/12_aggregate_by_settlement.py` | Агрегация по городам и НП (до графа дорог) | `np_clean`, `np_type`, `np_oktmo`, `np_match_method`; `analysis/np_mass_model.csv`, `np_mass_cities.csv` |
+| 12 | `analysis/A1…A3` | Анализ, подбор параметров, итоговые таблицы | нет (вне QGIS) |
+| 13 | `report/build_technical_report.py` | Сборка технического отчёта | нет (вне QGIS) |
 
 > Номера файлов 10 и 11 исторические: по смыслу скрипт 11 (заполнение остатка) выполняется **перед** 10 (массы).
 
