@@ -28,8 +28,12 @@ scripts/
 | 12 | `pipeline/13_create_settlement_points_layer.py` | Точечные слои городов и НП для визуализации в QGIS | `settlement_mass_points.gpkg` (`cities_mass_points`, `np_mass_points`) |
 | 13 | `pipeline/14_build_stage1_routing_gpkg.py` | Сборка рабочей базы `stage1_routing.gpkg` (шаги 3–4) | `mno_demand`, `mno_points`, `infrastructure_active`, `infrastructure_excluded`, границы |
 | 14 | `pipeline/15_finalize_facilities_and_flows.py` | Фиксация статусов 46 ОИ (Североонежск, Савинский, Верхняя Тойма) | обновляет `infrastructure_active` и стиль карты |
-| 15 | `analysis/A1…A4` | Анализ, подбор параметров, итоговые таблицы, аудит 46 ОИ | нет (вне QGIS) |
-| 16 | `report/build_technical_report.py` | Сборка технического отчёта | нет (вне QGIS) |
+| 15 | `pipeline/16_prepare_road_graph.py` | Топологическая очистка (`noding`), WGS 84 длины, компоненты связности графа | `stage1_road_graph.gpkg` (`road_edges`, `road_nodes`) |
+| 16 | `pipeline/17_snap_and_od_matrix.py` | Двухпроходная привязка и матрица расстояний `od_matrix` (`SciPy Dijkstra`) | `snapped_demand`, `snapped_facilities`, `od_matrix` |
+| 17 | `pipeline/18_calc_scenarios_S0_S4.py` | Сценарии `S0–S4` по 3 массам и потокам + 6 перекрёстных проверок | таблицы в `stage1_routing.gpkg` + `analysis/*.csv` |
+| 18 | `pipeline/19_prepare_stage1_maps_layers.py` | Картографические слои потоков/нагрузок и 5 PNG-карт `Э1-К01`–`Э1-К05` | слои в `stage1_routing.gpkg` + `maps/E1_K0*.png` |
+| 19 | `analysis/A1…A4` | Анализ, подбор параметров, итоговые таблицы, аудит 46 ОИ | нет (вне QGIS) |
+| 20 | `report/build_technical_report.py` | Сборка технического отчёта этапа 1 | нет (вне QGIS) |
 
 > Номера файлов 10 и 11 исторические: по смыслу скрипт 11 (заполнение остатка) выполняется **перед** 10 (массы).
 
