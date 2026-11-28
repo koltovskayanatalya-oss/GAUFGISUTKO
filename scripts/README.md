@@ -26,8 +26,9 @@ scripts/
 | 10 | `pipeline/10_calc_mass_scenarios.py` | Массы (4 варианта), коэффициенты МО | `mass_base_t`, `mass_cal_t`, `mass_cal_cap_t`, `mass_model_t`, `mass_scale_mo` |
 | 11 | `pipeline/12_aggregate_by_settlement.py` | Агрегация по городам и НП (до графа дорог) | `np_clean`, `np_type`, `np_oktmo`, `np_match_method`; `analysis/np_mass_model.csv`, `np_mass_cities.csv` |
 | 12 | `pipeline/13_create_settlement_points_layer.py` | Точечные слои городов и НП для визуализации в QGIS | `settlement_mass_points.gpkg` (`cities_mass_points`, `np_mass_points`) |
-| 13 | `analysis/A1…A4` | Анализ, подбор параметров, итоговые таблицы, аудит 46 ОИ | нет (вне QGIS) |
-| 14 | `report/build_technical_report.py` | Сборка технического отчёта | нет (вне QGIS) |
+| 13 | `pipeline/14_build_stage1_routing_gpkg.py` | Сборка рабочей базы `stage1_routing.gpkg` (шаги 3–4) | `mno_demand`, `mno_points`, `infrastructure_active`, `infrastructure_excluded`, границы |
+| 14 | `analysis/A1…A4` | Анализ, подбор параметров, итоговые таблицы, аудит 46 ОИ | нет (вне QGIS) |
+| 15 | `report/build_technical_report.py` | Сборка технического отчёта | нет (вне QGIS) |
 
 > Номера файлов 10 и 11 исторические: по смыслу скрипт 11 (заполнение остатка) выполняется **перед** 10 (массы).
 
