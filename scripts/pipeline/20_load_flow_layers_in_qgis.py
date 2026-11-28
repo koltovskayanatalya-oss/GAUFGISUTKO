@@ -35,7 +35,7 @@ def make_label(field_expr, size=8, color="#111111"):
     pal.fieldName = field_expr
     pal.isExpression = True
     tf = QgsTextFormat()
-    tf.setFont(QFont("Arial", size))
+    tf.setFont(QFont("Arial", int(round(size))))
     tf.setSize(size)
     tf.setColor(QColor(color))
     buf = QgsTextBufferSettings()
