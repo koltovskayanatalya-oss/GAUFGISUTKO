@@ -32,8 +32,9 @@ scripts/
 | 16 | `pipeline/17_snap_and_od_matrix.py` | Двухпроходная привязка и матрица расстояний `od_matrix` (`SciPy Dijkstra`) | `snapped_demand`, `snapped_facilities`, `od_matrix` |
 | 17 | `pipeline/18_calc_scenarios_S0_S4.py` | Сценарии `S0–S4` по 3 массам и потокам + 6 перекрёстных проверок | таблицы в `stage1_routing.gpkg` + `analysis/*.csv` |
 | 18 | `pipeline/19_prepare_stage1_maps_layers.py` | Картографические слои потоков/нагрузок и 5 PNG-карт `Э1-К01`–`Э1-К05` | слои в `stage1_routing.gpkg` + `maps/E1_K0*.png` |
-| 19 | `analysis/A1…A4` | Анализ, подбор параметров, итоговые таблицы, аудит 46 ОИ | нет (вне QGIS) |
-| 20 | `report/build_technical_report.py` | Сборка технического отчёта этапа 1 | нет (вне QGIS) |
+| 19 | `pipeline/20_load_flow_layers_in_qgis.py` | Загрузка и оформление слоёв потоков S0–S4 и перегрузов в QGIS | QGIS (визуальная приёмка) |
+| 20 | `analysis/A1…A4` | Анализ, подбор параметров, итоговые таблицы, аудит 46 ОИ | нет (вне QGIS) |
+| 21 | `report/build_technical_report.py` | Сборка итогового отчёта НИР Этапа 1 по ГОСТ 7.32-2017 | `Отчет_НИР_Этап_1_ГОСТ_7_32_2017.docx` |
 
 > Номера файлов 10 и 11 исторические: по смыслу скрипт 11 (заполнение остатка) выполняется **перед** 10 (массы).
 
