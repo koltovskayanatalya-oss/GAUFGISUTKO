@@ -122,46 +122,73 @@ def run_factorial_and_milp(con_r, con_g):
         c_vals = [float(x) for x in (r["power_year_t"], r["rest_cap_t"]) if pd.notna(x) and float(x) > 0]
         caps[r["facility_id"]] = min(c_vals) if c_vals else 1e18
 
-    edges = pd.read_sql("SELECT u_node, v_node, length_km FROM road_edges", con_g)
-    sf = pd.read_sql("SELECT facility_id, reg_num, name, routing_role, comp_id, u_node, v_node, frac, edge_len_km FROM snapped_facilities", con_g)
+    edges = pd.read_sql("SELECT u_node, v_node, length_km, travel_time_min, is_unpaved FROM road_edges", con_g)
+    sf = pd.read_sql(
+        "SELECT facility_id, reg_num, name, routing_role, comp_id, u_node, v_node, frac, edge_len_km, edge_time_min, edge_unpaved_km "
+        "FROM snapped_facilities",
+        con_g,
+    )
     best = {}
     max_n = int(max(edges.u_node.max(), edges.v_node.max()))
     for r in edges.itertuples():
         u, v = int(r.u_node), int(r.v_node)
         a, b = (u, v) if u < v else (v, u)
         w = float(r.length_km)
-        if (a, b) not in best or w < best[(a, b)]:
-            best[(a, b)] = w
+        tm = float(r.travel_time_min) if pd.notna(r.travel_time_min) else w / 40.0 * 60.0
+        unp = w if int(r.is_unpaved or 0) == 1 else 0.0
+        if (a, b) not in best or w < best[(a, b)][0]:
+            best[(a, b)] = (w, tm, unp)
     n_p = len(best)
     ri = np.empty(n_p * 2, dtype=np.int32)
     ci = np.empty(n_p * 2, dtype=np.int32)
     wi = np.empty(n_p * 2, dtype=np.float64)
-    for k, ((a, b), w) in enumerate(best.items()):
+    for k, ((a, b), (w, _, _)) in enumerate(best.items()):
         ri[2 * k], ci[2 * k], wi[2 * k] = a, b, w
         ri[2 * k + 1], ci[2 * k + 1], wi[2 * k + 1] = b, a, w
     W = csr_matrix((wi, (ri, ci)), shape=(max_n + 1, max_n + 1))
     ep_nodes = sorted(set(sf.u_node.astype(int)) | set(sf.v_node.astype(int)))
     ep_idx = {nid: i for i, nid in enumerate(ep_nodes)}
-    dmat = dijkstra(W, directed=False, indices=ep_nodes)
+    dmat, pred = dijkstra(W, directed=False, indices=ep_nodes, return_predecessors=True)
+
+    def path_tm_unp(src_idx, target_node):
+        tm_sum, unp_sum = 0.0, 0.0
+        cur = int(target_node)
+        src_row = pred[src_idx]
+        while True:
+            p = int(src_row[cur])
+            if p < 0:
+                break
+            a, b = (p, cur) if p < cur else (cur, p)
+            _, tm_e, unp_e = best[(a, b)]
+            tm_sum += tm_e
+            unp_sum += unp_e
+            cur = p
+        return tm_sum, unp_sum
 
     disp_sf = sf[sf["routing_role"] == "disposal"].to_dict("records")
     non_disp_sf = sf[sf["routing_role"] != "disposal"].to_dict("records")
     disp_fids = [x["facility_id"] for x in disp_sf]
     fac_to_disp = {}
+    fac_to_disp_meta = {}
     for f1 in non_disp_sf:
         for f2 in disp_sf:
             if int(f1["comp_id"]) != int(f2["comp_id"]):
                 continue
-            u1, v1, fr1, l1 = int(f1["u_node"]), int(f1["v_node"]), float(f1["frac"]), float(f1["edge_len_km"])
-            u2, v2, fr2, l2 = int(f2["u_node"]), int(f2["v_node"]), float(f2["frac"]), float(f2["edge_len_km"])
-            d_min = min(
-                fr1 * l1 + dmat[ep_idx[u1], u2] + fr2 * l2,
-                fr1 * l1 + dmat[ep_idx[u1], v2] + (1 - fr2) * l2,
-                (1 - fr1) * l1 + dmat[ep_idx[v1], u2] + fr2 * l2,
-                (1 - fr1) * l1 + dmat[ep_idx[v1], v2] + (1 - fr2) * l2,
-            )
+            u1, v1, fr1 = int(f1["u_node"]), int(f1["v_node"]), float(f1["frac"])
+            l1, t1, up1 = float(f1["edge_len_km"]), float(f1["edge_time_min"]), float(f1["edge_unpaved_km"])
+            u2, v2, fr2 = int(f2["u_node"]), int(f2["v_node"]), float(f2["frac"])
+            l2, t2, up2 = float(f2["edge_len_km"]), float(f2["edge_time_min"]), float(f2["edge_unpaved_km"])
+            cands_ep = [
+                (fr1 * l1 + dmat[ep_idx[u1], u2] + fr2 * l2, ep_idx[u1], u2, fr1 * t1 + fr2 * t2, fr1 * up1 + fr2 * up2),
+                (fr1 * l1 + dmat[ep_idx[u1], v2] + (1 - fr2) * l2, ep_idx[u1], v2, fr1 * t1 + (1 - fr2) * t2, fr1 * up1 + (1 - fr2) * up2),
+                ((1 - fr1) * l1 + dmat[ep_idx[v1], u2] + fr2 * l2, ep_idx[v1], u2, (1 - fr1) * t1 + fr2 * t2, (1 - fr1) * up1 + fr2 * up2),
+                ((1 - fr1) * l1 + dmat[ep_idx[v1], v2] + (1 - fr2) * l2, ep_idx[v1], v2, (1 - fr1) * t1 + (1 - fr2) * t2, (1 - fr1) * up1 + (1 - fr2) * up2),
+            ]
+            d_min, best_s_idx, best_t_node, base_t, base_u = min(cands_ep, key=lambda x: x[0])
             if np.isfinite(d_min):
+                p_tm, p_unp = path_tm_unp(best_s_idx, best_t_node)
                 fac_to_disp[(f1["facility_id"], f2["facility_id"])] = float(d_min)
+                fac_to_disp_meta[(f1["facility_id"], f2["facility_id"])] = (float(d_min), base_t + p_tm, base_u + p_unp)
 
     fac_info = fac_act.set_index("facility_id").to_dict("index")
     od_disp = od[od["routing_role"] == "disposal"].sort_values(["mno_id", "dist_net_km"])
@@ -314,20 +341,16 @@ def run_factorial_and_milp(con_r, con_g):
     df_s5_asg = pd.DataFrame(s5_asg, columns=["demand_fid", "mno_id", "mo_name", "stream", "mass_model_t", "leg1_facility_id", "leg2_facility_id", "leg1_km", "leg2_km", "tkm_model", "route_status"])
     df_s5_asg["scenario_id"] = "S5_opt"
 
-    # --- S5_opt_2leg: Глобальный LP оптимум 2-плечевой сети с обязательной полной загрузкой сортировки (processing >= 79 200 т) и лимитами ВСЕХ ОИ ---
-    # Разрешаем для каждого материкового МНО прямые дуги (i -> d) И 2-плечевые дуги (i -> m -> d), где m в радиусе 25/30 км (и сортировка Архангельска >= 79 200 т).
+    # --- S5_opt_2leg_free и S5_opt_2leg_sort: 2-плечевой LP без принудительной сортировки vs с >= 79 200 т ---
     arcs2 = []
-    # Прямые дуги
     for row in od_lp.itertuples():
         arcs2.append((row.mno_id, row.facility_id, row.facility_id, float(row.dist_net_km), 0.0, "direct"))
-    # 2-плечевые дуги через transfer/processing в пределах 30 км (или 25 км для МПС)
     od_inter = od[(od["routing_role"].isin(["transfer", "processing"])) & (od["mno_id"].isin(mno_idx)) & (od["dist_net_km"] <= 30.0)].copy()
     best_disp_per_mno = od_lp.groupby("mno_id")["dist_net_km"].min().to_dict()
     for row in od_inter.itertuples():
         if row.routing_role == "transfer":
             if row.dist_net_km > 25.0 or row.dist_net_km > 0.45 * best_disp_per_mno.get(row.mno_id, 1e18):
                 continue
-        # Ближайший и 2-й ближайший disposal от этого m
         d_from_m = sorted([(fac_to_disp[(row.facility_id, d)], d) for d in disp_ids if (row.facility_id, d) in fac_to_disp])[:3]
         for km2, dfid in d_from_m:
             arcs2.append((row.mno_id, row.facility_id, dfid, float(row.dist_net_km), km2, row.routing_role))
@@ -341,7 +364,6 @@ def run_factorial_and_milp(con_r, con_g):
     n_v2 = len(df_a2)
     e2 = np.arange(n_v2)
     A_eq2 = csr_matrix((np.ones(n_v2), (df_a2["i"].to_numpy(), e2)), shape=(n_mno, n_v2))
-    # Ограничения мощности: на intermediate (leg1 != disp) И на disposal (disp)
     ub_rows, ub_cols, ub_vals = [], [], []
     for idx_v, r in enumerate(df_a2.itertuples()):
         j_d = all_fac_idx[r.disp_fid]
@@ -349,31 +371,42 @@ def run_factorial_and_milp(con_r, con_g):
         if r.leg1_fid != r.disp_fid:
             j_m = all_fac_idx[r.leg1_fid]
             ub_rows.append(j_m); ub_cols.append(idx_v); ub_vals.append(1.0)
-    # Плюс обязательная загрузка Архангельской обработки >= 79 200 т (минус знак -sum <= -79200)
+
+    # (a) Свободный 2-плечевой LP оптимум (без обязательной загрузки сортировки)
+    A_ub2_free = csr_matrix((ub_vals, (ub_rows, ub_cols)), shape=(len(all_fac_ids), n_v2))
+    b_ub2_free = np.array([caps[fid] for fid in all_fac_ids], dtype=np.float64)
+    res_lp2_free = linprog(c=df_a2["cost_km"].to_numpy(), A_ub=A_ub2_free, b_ub=b_ub2_free, A_eq=A_eq2, b_eq=b_eq, bounds=(0, None), method="highs")
+    assert res_lp2_free.success, f"LP2_free failed: {res_lp2_free.message}"
+    df_a2["flow_free_t"] = res_lp2_free.x
+    w_s5_2leg_free = float(res_lp2_free.fun) + isl_tkm
+    proc_2leg_free = float(df_a2.loc[df_a2["arc_role"] == "processing", "flow_free_t"].sum()) + 109.5  # + Соловки 2-0034-29
+
+    # (b) 2-плечевой LP с обязательной загрузкой сортировки Архангельска >= 79 200 т
     proc_mask = df_a2["leg1_fid"].isin(arch_proc_ids).to_numpy()
     p_cols = np.where(proc_mask)[0]
-    ub_rows.extend([len(all_fac_ids)] * len(p_cols))
-    ub_cols.extend(p_cols.tolist())
-    ub_vals.extend([-1.0] * len(p_cols))
+    ub_rows_s = ub_rows + [len(all_fac_ids)] * len(p_cols)
+    ub_cols_s = ub_cols + p_cols.tolist()
+    ub_vals_s = ub_vals + [-1.0] * len(p_cols)
+    A_ub2_sort = csr_matrix((ub_vals_s, (ub_rows_s, ub_cols_s)), shape=(len(all_fac_ids) + 1, n_v2))
+    b_ub2_sort = np.array([caps[fid] for fid in all_fac_ids] + [-79200.0], dtype=np.float64)
+    res_lp2_sort = linprog(c=df_a2["cost_km"].to_numpy(), A_ub=A_ub2_sort, b_ub=b_ub2_sort, A_eq=A_eq2, b_eq=b_eq, bounds=(0, None), method="highs")
+    assert res_lp2_sort.success, f"LP2_sort failed: {res_lp2_sort.message}"
+    df_a2["flow_sort_t"] = res_lp2_sort.x
+    w_s5_2leg_sort = float(res_lp2_sort.fun) + isl_tkm
+    proc_2leg_sort = float(df_a2.loc[df_a2["arc_role"] == "processing", "flow_sort_t"].sum()) + 120.0  # +120 Соловки
 
-    A_ub2 = csr_matrix((ub_vals, (ub_rows, ub_cols)), shape=(len(all_fac_ids) + 1, n_v2))
-    b_ub2 = np.array([caps[fid] for fid in all_fac_ids] + [-79200.0], dtype=np.float64)
-    res_lp2 = linprog(c=df_a2["cost_km"].to_numpy(), A_ub=A_ub2, b_ub=b_ub2, A_eq=A_eq2, b_eq=b_eq, bounds=(0, None), method="highs")
-    assert res_lp2.success, f"LP2 failed: {res_lp2.message}"
-    df_a2["flow_t"] = res_lp2.x
-    w_s5_opt_2leg = float(res_lp2.fun) + isl_tkm
-    proc_2leg_opt = float(df_a2.loc[df_a2["arc_role"] == "processing", "flow_t"].sum()) + 120.0  # +120 Соловки
-
-    # Сохраняем агрегированные нагрузки ОИ для S1_cap, S5_opt и S5_opt_2leg
+    # Сохраняем агрегированные нагрузки ОИ для S1_cap, S5_opt, S5_opt_2leg_free и S5_opt_2leg_sort
+    solov_fid = fac_act.loc[fac_act["reg_num"] == "2-0034-29", "facility_id"].iloc[0]
     fac_loads = []
-    # S1_cap loads
     for fid in sorted(fac_info.keys()):
         l_s1c = float(df_s1c_asg.loc[(df_s1c_asg["leg1_facility_id"] == fid) | (df_s1c_asg["leg2_facility_id"] == fid), "mass_model_t"].sum())
         l_lp1 = float(od_lp.loc[od_lp["facility_id"] == fid, "flow_t"].sum())
-        l_lp2 = float(df_a2.loc[(df_a2["leg1_fid"] == fid) | (df_a2["disp_fid"] == fid), "flow_t"].sum())
-        if fid == fac_act.loc[fac_act["reg_num"] == "2-0034-29", "facility_id"].iloc[0]:
-            l_lp1 += 109.5  # Соловки в базовом S0/S2 (или 120 в S1)
-            l_lp2 += 120.0
+        l_lp2f = float(df_a2.loc[(df_a2["leg1_fid"] == fid) | (df_a2["disp_fid"] == fid), "flow_free_t"].sum())
+        l_lp2s = float(df_a2.loc[(df_a2["leg1_fid"] == fid) | (df_a2["disp_fid"] == fid), "flow_sort_t"].sum())
+        if fid == solov_fid:
+            l_lp1 += 109.5
+            l_lp2f += 109.5
+            l_lp2s += 120.0
         fac_loads.append({
             "facility_id": fid,
             "reg_num": fac_info[fid]["reg_num"],
@@ -382,7 +415,8 @@ def run_factorial_and_milp(con_r, con_g):
             "limit_t": round(caps[fid], 1) if caps[fid] < 1e12 else np.nan,
             "load_S1_cap_t": round(l_s1c, 1),
             "load_S5_opt_1leg_t": round(l_lp1, 1),
-            "load_S5_opt_2leg_t": round(l_lp2, 1),
+            "load_S5_opt_2leg_free_t": round(l_lp2f, 1),
+            "load_S5_opt_2leg_sort_t": round(l_lp2s, 1),
         })
     pd.DataFrame(fac_loads).to_csv(os.path.join(AN_DIR, "A5_S1cap_S5opt_facility_loads.csv"), index=False, encoding="utf-8-sig", lineterminator="\n")
 
@@ -390,6 +424,34 @@ def run_factorial_and_milp(con_r, con_g):
     pd.concat([df_s1c_asg, df_s5_asg], ignore_index=True).to_csv(
         os.path.join(AN_DIR, "A5_S1cap_S5opt_assignments.csv"), index=False, encoding="utf-8-sig", lineterminator="\n"
     )
+
+    # Разбивка новых сценариев по 23 МО (для Приложения Е)
+    mno_to_mo = dem.groupby("mno_id")["mo_name"].first().to_dict()
+    mo_all_list = sorted(dem["mo_name"].unique())
+    mo_mass_tot = dem.groupby("mo_name")["mass_model_t"].sum().to_dict()
+    asg_s0_full = asg_s0.merge(dem[["demand_fid", "mno_id", "mo_name", "mass_model_t"]], on="demand_fid")
+    isl_by_mo = asg_s0_full[asg_s0_full["route_status"] == "routed_island_local_only"].groupby("mo_name").apply(lambda g: float((g["total_km"] * g["mass_model_t"]).sum())).to_dict()
+
+    nz1["mo_name"] = nz1["mno_id"].map(mno_to_mo)
+    df_a2["mo_name"] = df_a2["mno_id"].map(mno_to_mo)
+    s1c_by_mo = df_s1c_asg.groupby("mo_name")["tkm_model"].sum().to_dict()
+    lp1_by_mo = nz1.groupby("mo_name").apply(lambda g: float((g["dist_net_km"] * g["flow_t"]).sum())).to_dict()
+    lp2f_by_mo = df_a2.groupby("mo_name").apply(lambda g: float((g["cost_km"] * g["flow_free_t"]).sum())).to_dict()
+    lp2s_by_mo = df_a2.groupby("mo_name").apply(lambda g: float((g["cost_km"] * g["flow_sort_t"]).sum())).to_dict()
+
+    mo_new_rows = []
+    for mo in mo_all_list:
+        m_mo = float(mo_mass_tot.get(mo, 0.0))
+        i_tkm = float(isl_by_mo.get(mo, 0.0))
+        mo_new_rows.append({
+            "mo_name": mo,
+            "mass_model_t": round(m_mo, 1),
+            "S1_cap_tkm": round(float(s1c_by_mo.get(mo, 0.0)), 1),
+            "S5_opt_tkm": round(float(lp1_by_mo.get(mo, 0.0)) + i_tkm, 1),
+            "S5_opt_2leg_free_tkm": round(float(lp2f_by_mo.get(mo, 0.0)) + i_tkm, 1),
+            "S5_opt_2leg_sort_tkm": round(float(lp2s_by_mo.get(mo, 0.0)) + i_tkm, 1),
+        })
+    pd.DataFrame(mo_new_rows).to_csv(os.path.join(AN_DIR, "A5_new_scenarios_by_mo.csv"), index=False, encoding="utf-8-sig", lineterminator="\n")
 
     # Факторная таблица
     reg = pd.read_csv(os.path.join(AN_DIR, "scenario_register.csv")).set_index("scenario_id")
@@ -403,13 +465,37 @@ def run_factorial_and_milp(con_r, con_g):
         {"Код": "S2", "Плечи": "1 плечо (прямой вывоз)", "Лимиты ОИ": "Жёсткие лимиты полигонов", "Алгоритм": "Жадный (ранг Δd)", "Работа_ткм": round(w_s2, 0), "Плечо_км": round(w_s2 / 311364.9, 2), "Перегрузов_ОИ": 0, "Обработка_т": 109.5},
         {"Код": "S1_cap", "Плечи": "2 плеча (МПС/МСК)", "Лимиты ОИ": "Жёсткие лимиты ВСЕХ ОИ", "Алгоритм": "Жадный 2-пл.+лимиты", "Работа_ткм": round(s1c_tkm, 0), "Плечо_км": round(s1c_tkm / 311375.5, 2), "Перегрузов_ОИ": s1c_overloads, "Обработка_т": round(s1c_proc_total, 1)},
         {"Код": "S5_opt", "Плечи": "1 плечо (прямой вывоз)", "Лимиты ОИ": "Жёсткие лимиты полигонов", "Алгоритм": "Релаксация LP (HiGHS)", "Работа_ткм": round(w_s5_opt, 0), "Плечо_км": round(w_s5_opt / 311364.9, 2), "Перегрузов_ОИ": 0, "Обработка_т": 109.5},
-        {"Код": "S5_opt_2leg", "Плечи": "2 плеча (сортир. >=79,2 тыс. т)", "Лимиты ОИ": "Жёсткие лимиты ВСЕХ ОИ", "Алгоритм": "LP 2-плеч. (HiGHS)", "Работа_ткм": round(w_s5_opt_2leg, 0), "Плечо_км": round(w_s5_opt_2leg / 311375.5, 2), "Перегрузов_ОИ": 0, "Обработка_т": round(proc_2leg_opt, 1)},
+        {"Код": "S5_opt_2leg_free", "Плечи": "2 плеча (свободный оптимум)", "Лимиты ОИ": "Жёсткие лимиты ВСЕХ ОИ", "Алгоритм": "LP 2-плеч. свободн.", "Работа_ткм": round(w_s5_2leg_free, 0), "Плечо_км": round(w_s5_2leg_free / 311364.9, 2), "Перегрузов_ОИ": 0, "Обработка_т": round(proc_2leg_free, 1)},
+        {"Код": "S5_opt_2leg_sort", "Плечи": "2 плеча (сортир. >=79,2 тыс. т)", "Лимиты ОИ": "Жёсткие лимиты ВСЕХ ОИ", "Алгоритм": "LP 2-плеч.+сорт.", "Работа_ткм": round(w_s5_2leg_sort, 0), "Плечо_км": round(w_s5_2leg_sort / 311375.5, 2), "Перегрузов_ОИ": 0, "Обработка_т": round(proc_2leg_sort, 1)},
     ])
     df_fact.to_csv(os.path.join(AN_DIR, "A5_factorial_2x2_and_milp.csv"), index=False, encoding="utf-8-sig", lineterminator="\n")
+
+    # Главные эффекты и взаимодействие факторного плана 2x2 (S0, S1, S2, S1_cap)
+    e_legs_no_lim = w_s1 - w_s0
+    e_legs_with_lim = s1c_tkm - w_s2
+    e_lim_1leg = w_s2 - w_s0
+    e_lim_2leg = s1c_tkm - w_s1
+    me_legs = 0.5 * (e_legs_no_lim + e_legs_with_lim)
+    me_lim = 0.5 * (e_lim_1leg + e_lim_2leg)
+    inter = 0.5 * (e_legs_with_lim - e_legs_no_lim)
+    eff_rows = [
+        {"Эффект": "Главный эффект «плечи»", "Тип": "Главный (среднее по уровням лимитов)", "Эффект_ткм": round(me_legs, 0), "Проц_к_S0": round(me_legs / w_s0 * 100.0, 2)},
+        {"Эффект": "Главный эффект «лимиты»", "Тип": "Главный (среднее по числу плеч)", "Эффект_ткм": round(me_lim, 0), "Проц_к_S0": round(me_lim / w_s0 * 100.0, 2)},
+        {"Эффект": "Взаимодействие (плечи × лимиты)", "Тип": "Эффект взаимодействия AB", "Эффект_ткм": round(inter, 0), "Проц_к_S0": round(inter / w_s0 * 100.0, 2)},
+        {"Эффект": "Плечи без лимитов (S1 − S0)", "Тип": "Простой эффект A при B=0", "Эффект_ткм": round(e_legs_no_lim, 0), "Проц_к_S0": round(e_legs_no_lim / w_s0 * 100.0, 2)},
+        {"Эффект": "Плечи при лимитах (S1_cap − S2)", "Тип": "Простой эффект A при B=1", "Эффект_ткм": round(e_legs_with_lim, 0), "Проц_к_S0": round(e_legs_with_lim / w_s0 * 100.0, 2)},
+        {"Эффект": "Лимиты при 1 плече (S2 − S0)", "Тип": "Простой эффект B при A=0", "Эффект_ткм": round(e_lim_1leg, 0), "Проц_к_S0": round(e_lim_1leg / w_s0 * 100.0, 2)},
+        {"Эффект": "Лимиты при 2 плечах (S1_cap − S1)", "Тип": "Простой эффект B при A=1", "Эффект_ткм": round(e_lim_2leg, 0), "Проц_к_S0": round(e_lim_2leg / w_s0 * 100.0, 2)},
+    ]
+    df_eff = pd.DataFrame(eff_rows)
+    df_eff.to_csv(os.path.join(AN_DIR, "A5_factorial_effects_2x2.csv"), index=False, encoding="utf-8-sig", lineterminator="\n")
+
     print(df_fact.to_string(index=False))
+    print("\n  Эффекты факторного эксперимента 2x2:")
+    print(df_eff.to_string(index=False))
     print(f"  Gap S2 vs LP1 S5_opt <= +{(w_s2-w_s5_opt)/w_s5_opt*100:.4f}% (+{w_s2-w_s5_opt:,.0f} т*км)")
-    print(f"  Gap S1_cap vs LP2 S5_opt_2leg = +{(s1c_tkm-w_s5_opt_2leg)/w_s5_opt_2leg*100:.2f}% (+{s1c_tkm-w_s5_opt_2leg:,.0f} т*км; 2-пл. оптимум экономит избыточный заезд на МПС)")
-    return df_fact
+    print(f"  Gap S1_cap vs LP2_sort = +{(s1c_tkm-w_s5_2leg_sort)/w_s5_2leg_sort*100:.2f}% | Цена принудительной сортировки = +{(w_s5_2leg_sort-w_s5_2leg_free):,.0f} т*км (+{(w_s5_2leg_sort-w_s5_2leg_free)/w_s5_2leg_free*100:.2f}%)")
+    return df_fact, df_s1c_asg, nz1, df_a2, od, fac_to_disp_meta, asg_s0_full
 
 
 def run_montecarlo(con_r):
@@ -543,66 +629,150 @@ def run_montecarlo(con_r):
     return df_mc, df_paired, df_ov
 
 
-def run_extended_metrics(con_r):
-    """4. Время хода, рейсы 2-го плеча, издержки магистрального вывоза, CO2, распутица."""
-    print("\n[4/5] Расширенные метрики (без постоянной 56,6 тыс. рейсов; с выводом затрат и CO2)...", flush=True)
+def _calc_metrics_from_vectors(sc_name, m, d1, d2, u1, u2, t1, t2, r1_Pav=28.0, r1_Unp=42.0, r2_Pav=14.0, r2_Unp=21.0):
+    t_one = t1 + t2
+    ord_idx = np.argsort(t_one)
+    cw = np.cumsum(m[ord_idx]) / np.sum(m)
+    t_med = float(t_one[ord_idx][np.searchsorted(cw, 0.50)])
+    t_p95 = float(t_one[ord_idx][np.searchsorted(cw, 0.95)])
+    share_over_2h = float(np.sum(m[t_one > 120.0]) / np.sum(m) * 100.0)
+    m2 = m[d2 > 0]
+    trips_leg2 = float(np.sum(m2) / 20.0) if len(m2) else 0.0
+
+    tkm_pav1 = float(np.sum(m * np.maximum(0.0, d1 - u1)))
+    tkm_unp1 = float(np.sum(m * u1))
+    tkm_pav2 = float(np.sum(m * np.maximum(0.0, d2 - u2)))
+    tkm_unp2 = float(np.sum(m * u2))
+    tot_tkm = tkm_pav1 + tkm_unp1 + tkm_pav2 + tkm_unp2
+    unp_share_pct = (tkm_unp1 + tkm_unp2) / max(1.0, tot_tkm) * 100.0
+
+    cost_mln = (r1_Pav * tkm_pav1 + r1_Unp * tkm_unp1 + r2_Pav * tkm_pav2 + r2_Unp * tkm_unp2) / 1e6
+    co2_t = (0.095 * tkm_pav1 + 0.119 * tkm_unp1 + 0.055 * tkm_pav2 + 0.069 * tkm_unp2) / 1000.0
+    t_unp_approx = np.where(d1 > 0.01, t1 * (u1 / np.maximum(0.01, d1)), 0.0) + np.where(d2 > 0.01, t2 * (u2 / np.maximum(0.01, d2)), 0.0)
+    t_rasput_pct = float(np.sum(m * t_unp_approx) / max(1e-6, float(np.sum(m * t_one)))) * 100.0
+
+    return {
+        "scenario_id": sc_name,
+        "total_tkm": int(round(tot_tkm)),
+        "t_one_med_min": round(t_med, 1),
+        "t_one_p95_min": round(t_p95, 1),
+        "share_gt2h_pct": round(share_over_2h, 1),
+        "trips_leg2_k": round(trips_leg2 / 1000.0, 1),
+        "unp_tkm_pct": round(unp_share_pct, 1),
+        "rasput_time_share_pct": round(t_rasput_pct, 1),
+        "cost_haul_mln_rub": round(cost_mln, 1),
+        "cost_haul_per_t_rub": round(cost_mln * 1e6 / float(np.sum(m)), 0),
+        "co2_tons": round(co2_t, 1),
+    }, (tkm_pav1, tkm_unp1, tkm_pav2, tkm_unp2)
+
+
+def run_extended_metrics(con_r, df_s1c_asg, nz1, df_a2, od, fac_to_disp_meta, asg_s0_full):
+    """4. Время хода, рейсы 2-го плеча, издержки магистрального вывоза, CO2, распутица + чувствительность ставок."""
+    print("\n[4/5] Расширенные метрики (все 9 сценариев + чувствительность тарифа)...", flush=True)
     asg = pd.read_sql("SELECT * FROM scenario_assignments", con_r)
-    reg = pd.read_csv(os.path.join(AN_DIR, "scenario_register.csv")).set_index("scenario_id")
+    od_lookup = od.set_index(["mno_id", "facility_id"])[["dist_net_km", "travel_time_min", "unpaved_km"]].to_dict("index")
+    isl_rows = asg[asg["scenario_id"].eq("S0") & asg["route_status"].eq("routed_island_local_only")].copy()
+    isl_rows_s1 = asg[asg["scenario_id"].eq("S1") & asg["route_status"].eq("routed_island_local_only")].copy()
 
-    # Вывод расчётных ставок:
-    # - Затраты магистрального вывоза (без внутрипоселкового сбора по дворам и CapEx МПС):
-    #   по ФГИС УТКО («Выгрузка тарифов 2026.xlsx») тариф РО II пол. = 1 182,32 руб./м3 (~8 445 руб./т при rho=0,14).
-    #   Мусоровоз 1-го плеча (КО-440 на шасси 18 м3, K=0,6 -> ~5,5 т загрузка, средний расход дизеля ~35 л/100 км, оборот 2x):
-    #   эксплуатационная ставка магистрального плеча ~155 руб./маш*км (28,2 руб./(т*км) асфальт), на грунте coeff 1,5 -> 42 руб./(т*км).
-    #   Магистральный большегруз 2-го плеча (бункеровоз/мультилифт ~20 т): ~280 руб./маш*км -> ~14 руб./(т*км) асфальт, 21 руб./(т*км) грунт.
-    # - CO2 по методике МГЭИК / Минтранса РФ (2,68 кг CO2 / л дизеля): 0,35 л/км / 5,5 т * 1,5 (обратный порожний пробег + цикл) ≈ 0,095 кг/(т*км); грунт +25%.
+    def build_lp_vectors(df_arcs, flow_col, is_2leg=False):
+        if is_2leg:
+            sub = df_arcs[df_arcs[flow_col] > 1e-6].copy()
+            m_l, d1_l, d2_l, u1_l, u2_l, t1_l, t2_l = [], [], [], [], [], [], []
+            for r in sub.itertuples():
+                o1 = od_lookup[(r.mno_id, r.leg1_fid)]
+                m_l.append(float(getattr(r, flow_col)))
+                d1_l.append(float(o1["dist_net_km"]))
+                t1_l.append(float(o1["travel_time_min"]))
+                u1_l.append(float(o1["unpaved_km"]))
+                if r.leg1_fid != r.disp_fid:
+                    km2, tm2, unp2 = fac_to_disp_meta[(r.leg1_fid, r.disp_fid)]
+                    d2_l.append(float(km2)); t2_l.append(float(tm2)); u2_l.append(float(unp2))
+                else:
+                    d2_l.append(0.0); t2_l.append(0.0); u2_l.append(0.0)
+        else:
+            sub = df_arcs[df_arcs[flow_col] > 1e-6].copy()
+            m_l, d1_l, d2_l, u1_l, u2_l, t1_l, t2_l = [], [], [], [], [], [], []
+            for r in sub.itertuples():
+                o1 = od_lookup[(r.mno_id, r.facility_id)]
+                m_l.append(float(getattr(r, flow_col)))
+                d1_l.append(float(o1["dist_net_km"])); t1_l.append(float(o1["travel_time_min"])); u1_l.append(float(o1["unpaved_km"]))
+                d2_l.append(0.0); t2_l.append(0.0); u2_l.append(0.0)
+        # Добавляем изолированно маршрутизируемый островной спрос (Соловки)
+        ir = isl_rows_s1 if (is_2leg and flow_col == "flow_sort_t") else isl_rows
+        for r in ir.itertuples():
+            m_l.append(float(r.mass_model_t))
+            d1_l.append(float(r.leg1_km)); d2_l.append(float(r.leg2_km))
+            u1_l.append(float(r.leg1_unp_km)); u2_l.append(float(r.leg2_unp_km))
+            t1_l.append(float(r.leg1_min)); t2_l.append(float(r.leg2_min))
+        return tuple(np.array(x, dtype=np.float64) for x in (m_l, d1_l, d2_l, u1_l, u2_l, t1_l, t2_l))
+
+    def build_s1cap_vectors():
+        sub = df_s1c_asg[df_s1c_asg["route_status"] != "isolated_no_graph_link"]
+        m_l, d1_l, d2_l, u1_l, u2_l, t1_l, t2_l = [], [], [], [], [], [], []
+        for r in sub.itertuples():
+            o1 = od_lookup[(r.mno_id, r.leg1_facility_id)]
+            m_l.append(float(r.mass_model_t))
+            d1_l.append(float(o1["dist_net_km"])); t1_l.append(float(o1["travel_time_min"])); u1_l.append(float(o1["unpaved_km"]))
+            if pd.notna(r.leg2_facility_id) and r.leg2_facility_id != r.leg1_facility_id:
+                km2, tm2, unp2 = fac_to_disp_meta[(r.leg1_facility_id, r.leg2_facility_id)]
+                d2_l.append(float(km2)); t2_l.append(float(tm2)); u2_l.append(float(unp2))
+            else:
+                d2_l.append(0.0); t2_l.append(0.0); u2_l.append(0.0)
+        return tuple(np.array(x, dtype=np.float64) for x in (m_l, d1_l, d2_l, u1_l, u2_l, t1_l, t2_l))
+
+    # Тарифная база: 1 182,32 руб./м3 (II пол. 2026) / 0,140 т/м3 = 8 445 руб./т ->
+    # магистральное плечо 1-го звена (~28 / 42 руб/(т*км)), магистральный автопоезд 2-го звена 20 т (~14 / 21 руб/(т*км))
     rows = []
+    tkm_parts = {}
     for sc in ("S0", "S1", "S2", "S3", "S4"):
-        sub = asg[(asg["scenario_id"] == sc) & (asg["route_status"] != "isolated_no_graph_link")].copy()
-        m = sub["mass_model_t"].to_numpy()
-        d1 = sub["leg1_km"].to_numpy()
-        d2 = sub["leg2_km"].to_numpy()
-        u1 = sub["leg1_unp_km"].to_numpy()
-        u2 = sub["leg2_unp_km"].to_numpy()
-        t_one = (sub["leg1_min"] + sub["leg2_min"]).to_numpy()
+        sub = asg[(asg["scenario_id"] == sc) & (asg["route_status"] != "isolated_no_graph_link")]
+        vecs = (
+            sub["mass_model_t"].to_numpy(), sub["leg1_km"].to_numpy(), sub["leg2_km"].to_numpy(),
+            sub["leg1_unp_km"].to_numpy(), sub["leg2_unp_km"].to_numpy(), sub["leg1_min"].to_numpy(), sub["leg2_min"].to_numpy(),
+        )
+        rec, parts = _calc_metrics_from_vectors(sc, *vecs)
+        rows.append(rec); tkm_parts[sc] = parts
 
-        ord_idx = np.argsort(t_one)
-        cw = np.cumsum(m[ord_idx]) / np.sum(m)
-        t_med = float(t_one[ord_idx][np.searchsorted(cw, 0.50)])
-        t_p95 = float(t_one[ord_idx][np.searchsorted(cw, 0.95)])
-        share_over_2h = float(np.sum(m[t_one > 120.0]) / np.sum(m) * 100.0)
+    for sc, vecs in [
+        ("S1_cap", build_s1cap_vectors()),
+        ("S5_opt", build_lp_vectors(nz1, "flow_t", is_2leg=False)),
+        ("S5_opt_2leg_free", build_lp_vectors(df_a2, "flow_free_t", is_2leg=True)),
+        ("S5_opt_2leg_sort", build_lp_vectors(df_a2, "flow_sort_t", is_2leg=True)),
+    ]:
+        rec, parts = _calc_metrics_from_vectors(sc, *vecs)
+        rows.append(rec); tkm_parts[sc] = parts
 
-        # Рейсы 2-го магистрального плеча (отличают двухплечевые сценарии!)
-        m2 = m[d2 > 0]
-        trips_leg2 = float(np.sum(m2) / 20.0) if len(m2) else 0.0
-
-        tkm_pav1 = float(np.sum(m * np.maximum(0.0, d1 - u1)))
-        tkm_unp1 = float(np.sum(m * u1))
-        tkm_pav2 = float(np.sum(m * np.maximum(0.0, d2 - u2)))
-        tkm_unp2 = float(np.sum(m * u2))
-        unp_share_pct = (tkm_unp1 + tkm_unp2) / max(1.0, tkm_pav1 + tkm_unp1 + tkm_pav2 + tkm_unp2) * 100.0
-
-        cost_mln = (28.0 * tkm_pav1 + 42.0 * tkm_unp1 + 14.0 * tkm_pav2 + 21.0 * tkm_unp2) / 1e6
-        co2_t = (0.095 * tkm_pav1 + 0.119 * tkm_unp1 + 0.055 * tkm_pav2 + 0.069 * tkm_unp2) / 1000.0
-        t_rasput_pct = float(np.sum(m * (sub["leg1_min"] * (u1 / np.maximum(0.01, d1))).fillna(0)) / np.sum(m * t_one)) * 100.0
-
-        rows.append({
-            "scenario_id": sc,
-            "total_tkm": int(round(float(reg.loc[sc, "total_tkm_model"]))),
-            "t_one_med_min": round(t_med, 1),
-            "t_one_p95_min": round(t_p95, 1),
-            "share_gt2h_pct": round(share_over_2h, 1),
-            "trips_leg2_k": round(trips_leg2 / 1000.0, 1),
-            "unp_tkm_pct": round(unp_share_pct, 1),
-            "rasput_time_share_pct": round(t_rasput_pct, 1),
-            "cost_haul_mln_rub": round(cost_mln, 1),
-            "cost_haul_per_t_rub": round(cost_mln * 1e6 / float(np.sum(m)), 0),
-            "co2_tons": round(co2_t, 1),
-        })
     df_ext = pd.DataFrame(rows)
     df_ext.to_csv(os.path.join(AN_DIR, "A5_extended_metrics_time_cost_co2.csv"), index=False, encoding="utf-8-sig", lineterminator="\n")
     print(df_ext.to_string(index=False))
-    return df_ext
+
+    # Чувствительность к соотношению удельных ставок 1-го и 2-го плеча
+    sens_cases = [
+        ("Базовая 2:1 (28/42 и 14/21 ₽)", 28.0, 42.0, 14.0, 21.0),
+        ("Умеренная 1,6:1 (28/42 и 17,5/26,3 ₽)", 28.0, 42.0, 17.5, 26.25),
+        ("Сближение 1,33:1 (28/42 и 21/31,5 ₽)", 28.0, 42.0, 21.0, 31.5),
+        ("Паритет 1:1 (28/42 и 28/42 ₽)", 28.0, 42.0, 28.0, 42.0),
+        ("Рост 1-го плеча (35/52,5 и 14/21 ₽)", 35.0, 52.5, 14.0, 21.0),
+    ]
+    s_rows = []
+    for label, r1p, r1u, r2p, r2u in sens_cases:
+        def c_of(sc_key):
+            p1, u1, p2, u2 = tkm_parts[sc_key]
+            return round((r1p * p1 + r1u * u1 + r2p * p2 + r2u * u2) / 1e6, 1)
+        c_s2, c_s1, c_s1c = c_of("S2"), c_of("S1"), c_of("S1_cap")
+        c_f, c_so = c_of("S5_opt_2leg_free"), c_of("S5_opt_2leg_sort")
+        s_rows.append({
+            "Режим ставок": label,
+            "S2_mln_rub": c_s2, "S1_mln_rub": c_s1, "S1_cap_mln_rub": c_s1c,
+            "S5_2leg_free_mln": c_f, "S5_2leg_sort_mln": c_so,
+            "S1_vs_S2_pct": round((c_s1 - c_s2) / c_s2 * 100.0, 1),
+            "LP2sort_vs_S2_pct": round((c_so - c_s2) / c_s2 * 100.0, 1),
+        })
+    df_sens = pd.DataFrame(s_rows)
+    df_sens.to_csv(os.path.join(AN_DIR, "A5_cost_sensitivity.csv"), index=False, encoding="utf-8-sig", lineterminator="\n")
+    print("\n  Чувствительность прямых магистральных затрат к соотношению ставок 1/2 плеча:")
+    print(df_sens.to_string(index=False))
+    return df_ext, df_sens
 
 
 def main():
@@ -610,9 +780,9 @@ def main():
     con_r = sqlite3.connect(str(ROUTING_GPKG))
     con_g = sqlite3.connect(str(GRAPH_GPKG))
     run_cv_and_percapita()
-    run_factorial_and_milp(con_r, con_g)
+    _, df_s1c_asg, nz1, df_a2, od, fac_to_disp_meta, asg_s0_full = run_factorial_and_milp(con_r, con_g)
     run_montecarlo(con_r)
-    run_extended_metrics(con_r)
+    run_extended_metrics(con_r, df_s1c_asg, nz1, df_a2, od, fac_to_disp_meta, asg_s0_full)
     con_r.close()
     con_g.close()
     print(f"\nГотово за {time.time()-t0:.1f} с.")

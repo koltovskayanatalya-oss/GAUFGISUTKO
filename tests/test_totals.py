@@ -32,8 +32,17 @@ class TestStage1TotalsAndInvariants(unittest.TestCase):
         self.assertEqual(int(fact.loc["S2", "Перегрузов_ОИ"]), 0)
         self.assertEqual(int(fact.loc["S1_cap", "Перегрузов_ОИ"]), 0)
         self.assertLessEqual(float(fact.loc["S5_opt", "Работа_ткм"]), float(fact.loc["S2", "Работа_ткм"]))
-        self.assertLessEqual(float(fact.loc["S5_opt_2leg", "Работа_ткм"]), float(fact.loc["S1_cap", "Работа_ткм"]))
-        self.assertGreaterEqual(float(fact.loc["S5_opt_2leg", "Обработка_т"]), 79200.0)
+        self.assertAlmostEqual(float(fact.loc["S5_opt_2leg_free", "Работа_ткм"]), float(fact.loc["S5_opt", "Работа_ткм"]), delta=1.0)
+        self.assertLessEqual(float(fact.loc["S5_opt_2leg_free", "Работа_ткм"]), float(fact.loc["S5_opt_2leg_sort", "Работа_ткм"]))
+        self.assertLessEqual(float(fact.loc["S5_opt_2leg_sort", "Работа_ткм"]), float(fact.loc["S1_cap", "Работа_ткм"]))
+        self.assertGreaterEqual(float(fact.loc["S5_opt_2leg_sort", "Обработка_т"]), 79200.0)
+
+        eff = pd.read_csv(AN / "A5_factorial_effects_2x2.csv").set_index("Эффект")
+        self.assertLess(float(eff.loc["Взаимодействие (плечи × лимиты)", "Эффект_ткм"]), 0.0)
+        sens = pd.read_csv(AN / "A5_cost_sensitivity.csv")
+        self.assertEqual(len(sens), 5)
+        ext = pd.read_csv(AN / "A5_extended_metrics_time_cost_co2.csv")
+        self.assertEqual(len(ext), 9)
 
     def test_paired_montecarlo_and_dual_mode_dispersion(self):
         pair = pd.read_csv(AN / "A5_paired_S2_vs_S4.csv")
@@ -50,17 +59,19 @@ class TestStage1TotalsAndInvariants(unittest.TestCase):
             self.assertIsNone(pat.search(txt), f"Hardcoded E: path left in {p}")
 
     def test_repo_sha256_checksums_standard_format(self):
-        cs_path = REPO_ROOT / "CHECKSUMS.sha256"
-        self.assertTrue(cs_path.exists())
-        lines = [ln for ln in cs_path.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.startswith("#")]
-        self.assertGreater(len(lines), 10)
-        for ln in lines:
-            self.assertRegex(ln, r"^[0-9a-f]{64}  [^\s\\].+$", f"Bad sha256sum line: {ln}")
-            digest, rel = ln.split("  ", 1)
-            fpath = REPO_ROOT / rel
-            self.assertTrue(fpath.is_file(), f"Missing checksummed file: {rel}")
-            actual = hashlib.sha256(fpath.read_bytes()).hexdigest()
-            self.assertEqual(actual, digest, f"SHA-256 mismatch for {rel}")
+        for manifest_name in ("CHECKSUMS.sha256", "CHECKSUMS_LOCAL_GPKG.sha256"):
+            cs_path = REPO_ROOT / manifest_name
+            self.assertTrue(cs_path.exists())
+            lines = [ln for ln in cs_path.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.startswith("#")]
+            self.assertGreater(len(lines), 0)
+            for ln in lines:
+                self.assertRegex(ln, r"^[0-9a-f]{64}  [^\s\\#]+$", f"Bad sha256sum line in {manifest_name}: {ln}")
+                if manifest_name == "CHECKSUMS.sha256":
+                    digest, rel = ln.split("  ", 1)
+                    fpath = REPO_ROOT / rel
+                    self.assertTrue(fpath.is_file(), f"Missing checksummed file: {rel}")
+                    actual = hashlib.sha256(fpath.read_bytes()).hexdigest()
+                    self.assertEqual(actual, digest, f"SHA-256 mismatch for {rel}")
 
 
 if __name__ == "__main__":

@@ -34,8 +34,8 @@ scripts/
 | 18 | `pipeline/19_prepare_stage1_maps_layers.py` | Картографические слои потоков/нагрузок и 5 PNG-карт `Э1-К01`–`Э1-К05` | слои в `stage1_routing.gpkg` + `maps/E1_K0*.png` |
 | 19 | `pipeline/20_load_flow_layers_in_qgis.py` | Загрузка и оформление слоёв потоков S0–S4 и перегрузов в QGIS | QGIS (визуальная приёмка) |
 | 20 | `analysis/A1…A4` | Анализ, подбор параметров, итоговые таблицы, аудит 46 ОИ | нет (вне QGIS) |
-| 21 | `analysis/A5_scientific_validation_and_milp.py` | Hold-out CV (15/8), 2×2 (`S1_cap`), LP (`S5_opt`, `S5_opt_2leg`), 2-реж. Монте-Карло + ΔW, время/CO₂/стоимость | `analysis/A5_*.csv` |
-| 22 | `report/build_technical_report.py` | Двухпроходная сборка отчёта ГОСТ 7.32-2017 (OMML + Word COM) | `Отчет_НИР_Этап_1_ГОСТ_7_32_2017.docx` |
+| 21 | `analysis/A5_scientific_validation_and_milp.py` | Hold-out CV (15/8), 2×2 ANOVA (`S1_cap`), LP (`S5_opt`, `S5_opt_2leg_free`, `S5_opt_2leg_sort`), 2-реж. МК + ΔW, время/CO₂/чувствительность ставок | `analysis/A5_*.csv` |
+| 22 | `report/build_technical_report.py` | Двухпроходная сборка отчёта ГОСТ 7.32-2017 (OMML + PAGEREF + PDF из Word COM) | `Отчет_НИР_Этап_1_ГОСТ_7_32_2017.docx/.pdf` |
 
 > Централизованные пути задаются во всех скриптах через [`config.py`](../config.py) (`config.example.yaml` или переменные `GAU_WORK_DIR`, `GAU_REPO_DIR`). Зависимости: [`requirements.txt`](../requirements.txt), [`environment.yml`](../environment.yml). Автотесты: `python -m unittest tests/test_totals.py`. Контрольные суммы: [`CHECKSUMS.sha256`](../CHECKSUMS.sha256) (и [`CHECKSUMS_LOCAL_GPKG.sha256`](../CHECKSUMS_LOCAL_GPKG.sha256) для локальных `.gpkg`).
 
