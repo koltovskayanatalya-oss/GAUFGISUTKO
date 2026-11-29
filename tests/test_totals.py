@@ -39,6 +39,9 @@ class TestStage1TotalsAndInvariants(unittest.TestCase):
 
         eff = pd.read_csv(AN / "A5_factorial_effects_2x2.csv").set_index("Эффект")
         self.assertLess(float(eff.loc["Взаимодействие (плечи × лимиты)", "Эффект_ткм"]), 0.0)
+        self.assertAlmostEqual(float(eff.loc["DiD (S1_cap − S2 − S1 + S0)", "Эффект_ткм"]), -204975.0, delta=5.0)
+        arcs = pd.read_csv(AN / "A5_S5opt_2leg_arcs.csv")
+        self.assertGreater(len(arcs), 5000)
         sens = pd.read_csv(AN / "A5_cost_sensitivity.csv")
         self.assertEqual(len(sens), 5)
         ext = pd.read_csv(AN / "A5_extended_metrics_time_cost_co2.csv")
