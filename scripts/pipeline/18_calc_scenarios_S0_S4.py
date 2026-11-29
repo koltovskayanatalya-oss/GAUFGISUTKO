@@ -34,9 +34,11 @@ from scipy.sparse.csgraph import dijkstra
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-ROUTING_GPKG = r"E:\_ФГИС УТКО\WORK\FGISUTKO_24_11_2026\stage1_routing.gpkg"
-GRAPH_GPKG = r"E:\_ФГИС УТКО\WORK\FGISUTKO_24_11_2026\stage1_road_graph.gpkg"
-AN_DIR = r"E:\_ФГИС УТКО\GAUFGISUTKO_repo\scripts\analysis"
+WORK_DIR = os.environ.get("GAU_WORK_DIR", r"E:\_ФГИС УТКО\WORK\FGISUTKO_24_11_2026")
+REPO_DIR = os.environ.get("GAU_REPO_DIR", r"E:\_ФГИС УТКО\GAUFGISUTKO_repo")
+ROUTING_GPKG = os.path.join(WORK_DIR, "stage1_routing.gpkg")
+GRAPH_GPKG = os.path.join(WORK_DIR, "stage1_road_graph.gpkg")
+AN_DIR = os.path.join(REPO_DIR, "scripts", "analysis")
 
 STREAM_SHORT = {
     "Для совместного накопления ТКО": "СТКО",

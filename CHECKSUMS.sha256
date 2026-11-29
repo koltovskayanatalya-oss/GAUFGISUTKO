@@ -1,0 +1,27 @@
+# SHA-256 контрольные суммы ключевых геоданных и таблиц Этапа 1 (29.11.2026)
+41d8ef180b3920ee7566c0818677b33d106e90bcf74e1b8b61c8294297b20b08      49082368  EXTERNAL_WORK/stage1_routing.gpkg
+07837ee4804807521a150f982772406cf3e845c6cf8aa85c92d6d1932e4b36fb     168079360  EXTERNAL_WORK/stage1_road_graph.gpkg
+b7570d4836b81518c23fab168c9f4004e4e46414931f03992fdb33deb2a51e7d        417792  EXTERNAL_WORK/settlement_mass_points.gpkg
+11f1815c64c9ea6cc1c90cd2a0e0f3f5811d4a9440b32bb0213cb65b18d74875          3991  scripts\analysis\A1_model_vs_official_by_mo.csv
+adccd81b258bb688653f8f875d6ad4b95a6668e553bbd18963c95bff5c710e41           690  scripts\analysis\A3_by_schedule.csv
+58f63c4e881acfb2f9ae4cae17f32fd674b77a1179b18c7bffd0c8feb473966f           274  scripts\analysis\A3_by_stream.csv
+df5def7098302b1c430dffa2c826c9c2349529466ccefaaf0fd5cd6d2509cf9c          2987  scripts\analysis\A3_final_by_mo.csv
+9c293dc8967036e951ce9a27cfb54345ba297ae9cb101ee7606ad9f6e7a60dc6           351  scripts\analysis\A3_freq_status.csv
+847f0a97aec829d9dff20b385202dc8effb320503e56c84ab1d821ad4c449168         20627  scripts\analysis\A4_facilities_46_audit.csv
+af23a8a8a8b4fe03f7abb996246bbf29e79e2db4f469c564399a27cd84871208          5098  scripts\analysis\A5_cv_and_percapita.csv
+56321de3d50d554e93bc8269cdfee4cc6693b75b7a3e6e40098917183511ce7f           258  scripts\analysis\A5_cv_summary.csv
+ece04f2524e02d86cc9ab21b900cd4495bf6016e3f42c46877a80fb3845106f6           488  scripts\analysis\A5_extended_metrics_time_cost_co2.csv
+98cb9d58b82faeff5487e235f6016a20efaf7cb8b96527e2bb27235782e5f430          2667  scripts\analysis\A5_facility_overload_probs.csv
+48fcc355ad2b3f5bb1d746629342f36d0437ae30038e4c633df87ce014aeb923           841  scripts\analysis\A5_factorial_2x2_and_milp.csv
+3caa94632f82d4e3f4e78eca4429de2ce537a486056304ec0fd069a8a285358b           488  scripts\analysis\A5_montecarlo_uncertainty.csv
+b916493367c7f14f764b1ace2eee5aab0cd0a91625b5b271c9379782db6ceb1e         59240  scripts\analysis\facility_load_summary.csv
+581611a537c843bd8017af7a4f28567a0cc80a6a1e7a6f8e4eef981f6d45a330         20346  scripts\analysis\municipality_summary.csv
+97b11790f243b95c75e4ec0309835db02eaae9cbd99ef61003fe0dec810f4c8e          4517  scripts\analysis\np_mass_cities.csv
+8e2f7e06080e482dde69519fcc497a0c2f1196807cb3ab4e87a16e909500771f        159550  scripts\analysis\np_mass_model.csv
+025c5f82923c381431719e3e2496fb177b779cb7a47e642173ecc812c38a3938       1136001  scripts\analysis\od_matrix_summary_check.csv
+d7d7c0f5bfa66c056bd0312798d67753d9ced974004ba34649297a582c8e52eb         78414  scripts\analysis\official_flow_links_A18.csv
+07c58b5557dcbcf021a1bbf4f90bbfb6e4e7857a09974d68f3ca3cd6163c8fcf          1953  scripts\analysis\reference_official_by_mo.csv
+331d8f49dd31163143bc011719e2aacc3260bd867cae5c7bd14d9724da4076a1          1345  scripts\analysis\scenario_register.csv
+09ed6643952245efe9ee534e81597ad97fa5625ceb13851e4ae6e8af1a0d8391        108271  scripts\analysis\tsoo_planned_leg1_A22.csv
+ef0a6b4947459f5cb0ffb9a1d029612fc4018f48ccc50a94a1496eb54f835868         21807  scripts\analysis\tsoo_planned_leg2_A23.csv
+eb2562f6756f36aa4da3751c787c28015f5209d9eacbe24dad24db8f7601719f          8171  scripts\analysis\tsoo_vs_model_comparison.csv
