@@ -29,8 +29,9 @@ class TestStage1TotalsAndInvariants(unittest.TestCase):
         self.assertAlmostEqual(float(reg.loc["S4", "total_tkm_model"]), 5721780.0, delta=5.0)
 
         fact = pd.read_csv(AN / "A5_factorial_2x2_and_milp.csv").set_index("Код")
-        self.assertEqual(int(fact.loc["S2", "Перегрузов_ОИ"]), 0)
-        self.assertEqual(int(fact.loc["S1_cap", "Перегрузов_ОИ"]), 0)
+        self.assertEqual(int(fact.loc["S2", "Перегрузов_полиг"]), 0)
+        self.assertEqual(int(fact.loc["S1_cap", "Перегрузов_полиг"]), 0)
+        self.assertEqual(int(fact.loc["S1_cap", "Перегрузов_всего_ОИ"]), 1)  # островная МПС Кегостров 514,8 > 200 т
         self.assertLessEqual(float(fact.loc["S5_opt", "Работа_ткм"]), float(fact.loc["S2", "Работа_ткм"]))
         self.assertAlmostEqual(float(fact.loc["S5_opt_2leg_free", "Работа_ткм"]), float(fact.loc["S5_opt", "Работа_ткм"]), delta=1.0)
         self.assertLessEqual(float(fact.loc["S5_opt_2leg_free", "Работа_ткм"]), float(fact.loc["S5_opt_2leg_sort", "Работа_ткм"]))
@@ -41,7 +42,9 @@ class TestStage1TotalsAndInvariants(unittest.TestCase):
         self.assertLess(float(eff.loc["Взаимодействие (плечи × лимиты)", "Эффект_ткм"]), 0.0)
         self.assertAlmostEqual(float(eff.loc["DiD (S1_cap − S2 − S1 + S0)", "Эффект_ткм"]), -204975.0, delta=5.0)
         arcs = pd.read_csv(AN / "A5_S5opt_2leg_arcs.csv")
-        self.assertGreater(len(arcs), 5000)
+        self.assertEqual(len(arcs), 11609)
+        self.assertAlmostEqual(float((arcs["cost_km"] * arcs["flow_free_t"]).sum()) + 1320.07, float(fact.loc["S5_opt_2leg_free", "Работа_ткм"]), delta=2.0)
+        self.assertAlmostEqual(float((arcs["cost_km"] * arcs["flow_sort_t"]).sum()) + 1320.07, float(fact.loc["S5_opt_2leg_sort", "Работа_ткм"]), delta=2.0)
         sens = pd.read_csv(AN / "A5_cost_sensitivity.csv")
         self.assertEqual(len(sens), 5)
         ext = pd.read_csv(AN / "A5_extended_metrics_time_cost_co2.csv")

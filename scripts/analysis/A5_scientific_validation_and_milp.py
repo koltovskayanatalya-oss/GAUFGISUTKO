@@ -290,7 +290,8 @@ def run_factorial_and_milp(con_r, con_g):
 
     df_s1c_asg = pd.DataFrame(s1c_assign, columns=["demand_fid", "mno_id", "mo_name", "stream", "mass_model_t", "leg1_facility_id", "leg2_facility_id", "leg1_km", "leg2_km", "tkm_model", "route_status"])
     df_s1c_asg["scenario_id"] = "S1_cap"
-    s1c_overloads = sum(1 for fid in disp_fids if used_cap[fid] > caps[fid] + 1.0)
+    s1c_overloads_poly = sum(1 for fid in disp_fids if used_cap[fid] > caps[fid] + 1.0)
+    s1c_overloads_all = sum(1 for fid, lim in caps.items() if lim < 1e12 and used_cap[fid] > lim + 1.0)
 
     # --- S5_opt (LP релаксация 1 плечо: минимум t*km на 9800 материковых МНО при лимитах disposal) ---
     asg_s0_map = asg_s0.set_index("demand_fid")["route_status"].to_dict()
@@ -395,18 +396,18 @@ def run_factorial_and_milp(con_r, con_g):
     w_s5_2leg_sort = float(res_lp2_sort.fun) + isl_tkm
     proc_2leg_sort = float(df_a2.loc[df_a2["arc_role"] == "processing", "flow_sort_t"].sum()) + 120.0  # +120 Соловки
 
-    # Сохраняем агрегированные нагрузки ОИ для S1_cap, S5_opt, S5_opt_2leg_free и S5_opt_2leg_sort
-    solov_fid = fac_act.loc[fac_act["reg_num"] == "2-0034-29", "facility_id"].iloc[0]
+    # Сохраняем агрегированные нагрузки ОИ для S1_cap, S5_opt, S5_opt_2leg_free и S5_opt_2leg_sort (включая все островные ОИ)
+    asg_s0_isl = asg_s0[asg_s0["route_status"] == "routed_island_local_only"].merge(dem[["demand_fid", "mass_model_t"]], on="demand_fid")
+    asg_s1_isl = asg_s1[asg_s1["route_status"] == "routed_island_local_only"].merge(dem[["demand_fid", "mass_model_t"]], on="demand_fid")
+    isl_load_s0 = asg_s0_isl.groupby("leg1_facility_id")["mass_model_t"].sum().to_dict()
+    isl_load_s1 = asg_s1_isl.groupby("leg1_facility_id")["mass_model_t"].sum().to_dict()
+
     fac_loads = []
     for fid in sorted(fac_info.keys()):
         l_s1c = float(df_s1c_asg.loc[(df_s1c_asg["leg1_facility_id"] == fid) | (df_s1c_asg["leg2_facility_id"] == fid), "mass_model_t"].sum())
-        l_lp1 = float(od_lp.loc[od_lp["facility_id"] == fid, "flow_t"].sum())
-        l_lp2f = float(df_a2.loc[(df_a2["leg1_fid"] == fid) | (df_a2["disp_fid"] == fid), "flow_free_t"].sum())
-        l_lp2s = float(df_a2.loc[(df_a2["leg1_fid"] == fid) | (df_a2["disp_fid"] == fid), "flow_sort_t"].sum())
-        if fid == solov_fid:
-            l_lp1 += 109.5
-            l_lp2f += 109.5
-            l_lp2s += 120.0
+        l_lp1 = float(od_lp.loc[od_lp["facility_id"] == fid, "flow_t"].sum()) + float(isl_load_s0.get(fid, 0.0))
+        l_lp2f = float(df_a2.loc[(df_a2["leg1_fid"] == fid) | (df_a2["disp_fid"] == fid), "flow_free_t"].sum()) + float(isl_load_s0.get(fid, 0.0))
+        l_lp2s = float(df_a2.loc[(df_a2["leg1_fid"] == fid) | (df_a2["disp_fid"] == fid), "flow_sort_t"].sum()) + float(isl_load_s1.get(fid, 0.0))
         fac_loads.append({
             "facility_id": fid,
             "reg_num": fac_info[fid]["reg_num"],
@@ -418,7 +419,8 @@ def run_factorial_and_milp(con_r, con_g):
             "load_S5_opt_2leg_free_t": round(l_lp2f, 1),
             "load_S5_opt_2leg_sort_t": round(l_lp2s, 1),
         })
-    pd.DataFrame(fac_loads).to_csv(os.path.join(AN_DIR, "A5_S1cap_S5opt_facility_loads.csv"), index=False, encoding="utf-8-sig", lineterminator="\n")
+    df_fac_loads = pd.DataFrame(fac_loads)
+    df_fac_loads.to_csv(os.path.join(AN_DIR, "A5_S1cap_S5opt_facility_loads.csv"), index=False, encoding="utf-8-sig", lineterminator="\n")
 
     # Построчные назначения (S1_cap + S5_opt) и полная дуговая выгрузка LP2 (free и sort)
     pd.concat([df_s1c_asg, df_s5_asg], ignore_index=True).to_csv(
@@ -457,20 +459,41 @@ def run_factorial_and_milp(con_r, con_g):
         })
     pd.DataFrame(mo_new_rows).to_csv(os.path.join(AN_DIR, "A5_new_scenarios_by_mo.csv"), index=False, encoding="utf-8-sig", lineterminator="\n")
 
-    # Факторная таблица
+    # Факторная таблица (с разделением перегрузов полигонов и всех ОИ)
     reg = pd.read_csv(os.path.join(AN_DIR, "scenario_register.csv")).set_index("scenario_id")
+    fl_s = pd.read_csv(os.path.join(AN_DIR, "facility_load_summary.csv"))
     w_s0 = float(reg.loc["S0", "total_tkm_model"])
     w_s1 = float(reg.loc["S1", "total_tkm_model"])
     w_s2 = float(reg.loc["S2", "total_tkm_model"])
 
+    def count_ov_base(sc):
+        sub = fl_s[fl_s["scenario_id"] == sc]
+        lim = sub[["power_year_t", "rest_cap_t"]].min(axis=1, skipna=True)
+        mask = lim.notna() & (sub["load_effective_model_t"] > lim + 0.5)
+        ov_p = int((mask & (sub["routing_role"] == "disposal")).sum())
+        ov_all = int(mask.sum())
+        return ov_p, ov_all
+
+    def count_ov_opt(col):
+        lim = df_fac_loads["limit_t"]
+        mask = lim.notna() & (df_fac_loads[col] > lim + 0.5)
+        return int((mask & (df_fac_loads["routing_role"] == "disposal")).sum()), int(mask.sum())
+
+    ov_s0 = count_ov_base("S0")
+    ov_s1 = count_ov_base("S1")
+    ov_s2 = count_ov_base("S2")
+    ov_lp1 = count_ov_opt("load_S5_opt_1leg_t")
+    ov_lp2f = count_ov_opt("load_S5_opt_2leg_free_t")
+    ov_lp2s = count_ov_opt("load_S5_opt_2leg_sort_t")
+
     df_fact = pd.DataFrame([
-        {"Код": "S0", "Плечи": "1 плечо (прямой вывоз)", "Лимиты ОИ": "Без ограничений", "Алгоритм": "Ближайший полигон", "Работа_ткм": round(w_s0, 0), "Плечо_км": round(w_s0 / 311364.9, 2), "Перегрузов_ОИ": 4, "Обработка_т": 109.5},
-        {"Код": "S1", "Плечи": "2 плеча (МПС/МСК)", "Лимиты ОИ": "Без ограничений", "Алгоритм": "Пороги <=25/30 км", "Работа_ткм": round(w_s1, 0), "Плечо_км": round(w_s1 / 311375.5, 2), "Перегрузов_ОИ": 5, "Обработка_т": 113586.8},
-        {"Код": "S2", "Плечи": "1 плечо (прямой вывоз)", "Лимиты ОИ": "Жёсткие лимиты полигонов", "Алгоритм": "Жадный (ранг Δd)", "Работа_ткм": round(w_s2, 0), "Плечо_км": round(w_s2 / 311364.9, 2), "Перегрузов_ОИ": 0, "Обработка_т": 109.5},
-        {"Код": "S1_cap", "Плечи": "2 плеча (МПС/МСК)", "Лимиты ОИ": "Жёсткие лимиты ВСЕХ ОИ", "Алгоритм": "Жадный 2-пл.+лимиты", "Работа_ткм": round(s1c_tkm, 0), "Плечо_км": round(s1c_tkm / 311375.5, 2), "Перегрузов_ОИ": s1c_overloads, "Обработка_т": round(s1c_proc_total, 1)},
-        {"Код": "S5_opt", "Плечи": "1 плечо (прямой вывоз)", "Лимиты ОИ": "Жёсткие лимиты полигонов", "Алгоритм": "Релаксация LP (HiGHS)", "Работа_ткм": round(w_s5_opt, 0), "Плечо_км": round(w_s5_opt / 311364.9, 2), "Перегрузов_ОИ": 0, "Обработка_т": 109.5},
-        {"Код": "S5_opt_2leg_free", "Плечи": "2 плеча (свободный оптимум)", "Лимиты ОИ": "Жёсткие лимиты ВСЕХ ОИ", "Алгоритм": "LP 2-плеч. свободн.", "Работа_ткм": round(w_s5_2leg_free, 0), "Плечо_км": round(w_s5_2leg_free / 311364.9, 2), "Перегрузов_ОИ": 0, "Обработка_т": round(proc_2leg_free, 1)},
-        {"Код": "S5_opt_2leg_sort", "Плечи": "2 плеча (сортир. >=79,2 тыс. т)", "Лимиты ОИ": "Жёсткие лимиты ВСЕХ ОИ", "Алгоритм": "LP 2-плеч.+сорт.", "Работа_ткм": round(w_s5_2leg_sort, 0), "Плечо_км": round(w_s5_2leg_sort / 311375.5, 2), "Перегрузов_ОИ": 0, "Обработка_т": round(proc_2leg_sort, 1)},
+        {"Код": "S0", "Плечи": "1 плечо (прямой вывоз)", "Лимиты ОИ": "Без ограничений", "Алгоритм": "Ближайший полигон", "Работа_ткм": round(w_s0, 0), "Плечо_км": round(w_s0 / 311364.9, 2), "Перегрузов_полиг": ov_s0[0], "Перегрузов_всего_ОИ": ov_s0[1], "Обработка_т": 109.5},
+        {"Код": "S1", "Плечи": "2 плеча (МПС/МСК)", "Лимиты ОИ": "Без ограничений", "Алгоритм": "Пороги <=25/30 км", "Работа_ткм": round(w_s1, 0), "Плечо_км": round(w_s1 / 311375.5, 2), "Перегрузов_полиг": ov_s1[0], "Перегрузов_всего_ОИ": ov_s1[1], "Обработка_т": 113586.8},
+        {"Код": "S2", "Плечи": "1 плечо (прямой вывоз)", "Лимиты ОИ": "Жёсткие лимиты полигонов", "Алгоритм": "Жадный (ранг Δd)", "Работа_ткм": round(w_s2, 0), "Плечо_км": round(w_s2 / 311364.9, 2), "Перегрузов_полиг": ov_s2[0], "Перегрузов_всего_ОИ": ov_s2[1], "Обработка_т": 109.5},
+        {"Код": "S1_cap", "Плечи": "2 плеча (МПС/МСК)", "Лимиты ОИ": "Жёсткие лимиты ВСЕХ ОИ", "Алгоритм": "Жадный 2-пл.+лимиты", "Работа_ткм": round(s1c_tkm, 0), "Плечо_км": round(s1c_tkm / 311375.5, 2), "Перегрузов_полиг": s1c_overloads_poly, "Перегрузов_всего_ОИ": s1c_overloads_all, "Обработка_т": round(s1c_proc_total, 1)},
+        {"Код": "S5_opt", "Плечи": "1 плечо (прямой вывоз)", "Лимиты ОИ": "Жёсткие лимиты полигонов", "Алгоритм": "Релаксация LP (HiGHS)", "Работа_ткм": round(w_s5_opt, 0), "Плечо_км": round(w_s5_opt / 311364.9, 2), "Перегрузов_полиг": ov_lp1[0], "Перегрузов_всего_ОИ": ov_lp1[1], "Обработка_т": 109.5},
+        {"Код": "S5_opt_2leg_free", "Плечи": "2 плеча (свободный оптимум)", "Лимиты ОИ": "Жёсткие лимиты ВСЕХ ОИ", "Алгоритм": "LP 2-плеч. свободн.", "Работа_ткм": round(w_s5_2leg_free, 0), "Плечо_км": round(w_s5_2leg_free / 311364.9, 2), "Перегрузов_полиг": ov_lp2f[0], "Перегрузов_всего_ОИ": ov_lp2f[1], "Обработка_т": round(proc_2leg_free, 1)},
+        {"Код": "S5_opt_2leg_sort", "Плечи": "2 плеча (сортир. >=79,2 тыс. т)", "Лимиты ОИ": "Жёсткие лимиты ВСЕХ ОИ", "Алгоритм": "LP 2-плеч.+сорт.", "Работа_ткм": round(w_s5_2leg_sort, 0), "Плечо_км": round(w_s5_2leg_sort / 311375.5, 2), "Перегрузов_полиг": ov_lp2s[0], "Перегрузов_всего_ОИ": ov_lp2s[1], "Обработка_т": round(proc_2leg_sort, 1)},
     ])
     df_fact.to_csv(os.path.join(AN_DIR, "A5_factorial_2x2_and_milp.csv"), index=False, encoding="utf-8-sig", lineterminator="\n")
 
