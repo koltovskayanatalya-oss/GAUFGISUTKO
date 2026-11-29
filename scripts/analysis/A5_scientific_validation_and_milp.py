@@ -420,10 +420,14 @@ def run_factorial_and_milp(con_r, con_g):
         })
     pd.DataFrame(fac_loads).to_csv(os.path.join(AN_DIR, "A5_S1cap_S5opt_facility_loads.csv"), index=False, encoding="utf-8-sig", lineterminator="\n")
 
-    # Построчные назначения (S1_cap + S5_opt)
+    # Построчные назначения (S1_cap + S5_opt) и полная дуговая выгрузка LP2 (free и sort)
     pd.concat([df_s1c_asg, df_s5_asg], ignore_index=True).to_csv(
         os.path.join(AN_DIR, "A5_S1cap_S5opt_assignments.csv"), index=False, encoding="utf-8-sig", lineterminator="\n"
     )
+    nz_a2 = df_a2[(df_a2["flow_free_t"] > 1e-6) | (df_a2["flow_sort_t"] > 1e-6)][
+        ["mno_id", "leg1_fid", "disp_fid", "arc_role", "km1", "km2", "cost_km", "flow_free_t", "flow_sort_t"]
+    ].copy()
+    nz_a2.to_csv(os.path.join(AN_DIR, "A5_S5opt_2leg_arcs.csv"), index=False, encoding="utf-8-sig", lineterminator="\n")
 
     # Разбивка новых сценариев по 23 МО (для Приложения Е)
     mno_to_mo = dem.groupby("mno_id")["mo_name"].first().to_dict()
@@ -478,10 +482,12 @@ def run_factorial_and_milp(con_r, con_g):
     me_legs = 0.5 * (e_legs_no_lim + e_legs_with_lim)
     me_lim = 0.5 * (e_lim_1leg + e_lim_2leg)
     inter = 0.5 * (e_legs_with_lim - e_legs_no_lim)
+    did = e_legs_with_lim - e_legs_no_lim
     eff_rows = [
         {"Эффект": "Главный эффект «плечи»", "Тип": "Главный (среднее по уровням лимитов)", "Эффект_ткм": round(me_legs, 0), "Проц_к_S0": round(me_legs / w_s0 * 100.0, 2)},
         {"Эффект": "Главный эффект «лимиты»", "Тип": "Главный (среднее по числу плеч)", "Эффект_ткм": round(me_lim, 0), "Проц_к_S0": round(me_lim / w_s0 * 100.0, 2)},
-        {"Эффект": "Взаимодействие (плечи × лимиты)", "Тип": "Эффект взаимодействия AB", "Эффект_ткм": round(inter, 0), "Проц_к_S0": round(inter / w_s0 * 100.0, 2)},
+        {"Эффект": "Взаимодействие (плечи × лимиты)", "Тип": "Эффект взаимодействия AB (контраст ±1)", "Эффект_ткм": round(inter, 0), "Проц_к_S0": round(inter / w_s0 * 100.0, 2)},
+        {"Эффект": "DiD (S1_cap − S2 − S1 + S0)", "Тип": "Полная разность разностей (2 × AB)", "Эффект_ткм": round(did, 0), "Проц_к_S0": round(did / w_s0 * 100.0, 2)},
         {"Эффект": "Плечи без лимитов (S1 − S0)", "Тип": "Простой эффект A при B=0", "Эффект_ткм": round(e_legs_no_lim, 0), "Проц_к_S0": round(e_legs_no_lim / w_s0 * 100.0, 2)},
         {"Эффект": "Плечи при лимитах (S1_cap − S2)", "Тип": "Простой эффект A при B=1", "Эффект_ткм": round(e_legs_with_lim, 0), "Проц_к_S0": round(e_legs_with_lim / w_s0 * 100.0, 2)},
         {"Эффект": "Лимиты при 1 плече (S2 − S0)", "Тип": "Простой эффект B при A=0", "Эффект_ткм": round(e_lim_1leg, 0), "Проц_к_S0": round(e_lim_1leg / w_s0 * 100.0, 2)},
