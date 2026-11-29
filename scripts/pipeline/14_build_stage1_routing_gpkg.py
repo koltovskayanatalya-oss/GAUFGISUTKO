@@ -23,15 +23,44 @@
 import csv
 import math
 import os
+import sys
 import traceback
 from collections import defaultdict
+from pathlib import Path
+
+
+def _load_cfg():
+    cands = []
+    if "GAU_REPO_DIR" in os.environ:
+        cands.append(Path(os.environ["GAU_REPO_DIR"]))
+    try:
+        cands.append(Path(__file__).resolve().parents[2])
+    except NameError:
+        pass
+    try:
+        from qgis.core import QgsProject
+        hp = Path(QgsProject.instance().homePath())
+        cands.extend([hp, hp.parent / "GAUFGISUTKO_repo", hp.parent.parent / "GAUFGISUTKO_repo"])
+    except Exception:
+        pass
+    cands.extend([Path.cwd(), *[p.parent / "GAUFGISUTKO_repo" for p in Path.cwd().parents]])
+    for p in cands:
+        if (p / "config.py").exists():
+            if str(p) not in sys.path:
+                sys.path.insert(0, str(p))
+            import config as cfg
+            return cfg
+    raise FileNotFoundError("Не найден config.py (задайте GAU_REPO_DIR или положите скрипт в GAUFGISUTKO_repo)")
+
+
+_cfg = _load_cfg()
 
 # ================== ПАРАМЕТРЫ ==================
 LAYER_NAME = "Слияние_all"
-FACILITIES_CSV = r"E:/_ФГИС УТКО/GAUFGISUTKO_repo/scripts/analysis/A4_facilities_46_audit.csv"
-ECO29_GPKG = r"E:/_ФГИС УТКО/WORK/FGISUTKO_24_11/Выгрузка реестра мест накопления отходов/Инфраструктурные_объекты_ЭКО_29.gpkg"
-BOUNDARY_DIR = r"E:/_ФГИС УТКО/WORK/FGISUTKO_27_11/FGISUTKO/LAYERS/Boundaries"
-FALLBACK_GPKG = r"E:/_ФГИС УТКО/WORK/FGISUTKO_24_11_2026/stage1_routing.gpkg"
+FACILITIES_CSV = str(_cfg.ANALYSIS_DIR / "A4_facilities_46_audit.csv")
+ECO29_GPKG = str(_cfg.ECO29_GPKG)
+BOUNDARY_DIR = str(_cfg.BOUNDARY_DIR)
+FALLBACK_GPKG = str(_cfg.ROUTING_GPKG)
 ADD_TO_PROJECT = True
 # ===============================================
 

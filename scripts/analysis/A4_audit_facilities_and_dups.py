@@ -4,9 +4,16 @@
 2) Аудит 176 повторяющихся групп (МО + Адрес + Поток) в Слияние_all.
 """
 import sqlite3, struct, sys, re, math
+from pathlib import Path
 import pandas as pd
+
+_REPO = Path(__file__).resolve().parents[2]
+if str(_REPO) not in sys.path:
+    sys.path.insert(0, str(_REPO))
+import config as cfg
+
 sys.stdout.reconfigure(encoding='utf-8')
-BASE = r"E:\_ФГИС УТКО"
+BASE = str(cfg.BASE_DIR)
 
 # 1. Чтение DBF infrastructure_active + XLSX реестра
 oi_xlsx = pd.read_excel(BASE + r"\Данные ФГИС УТКО\Объекты инфораструктуры\Выгрузка реестра объектов (Действующие).xlsx", skiprows=[1])

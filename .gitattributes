@@ -1,0 +1,16 @@
+* text=auto eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.csv text eol=lf
+*.txt text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.cff text eol=lf
+*.sha256 text eol=lf
+LICENSE text eol=lf
+*.bat text eol=crlf
+*.docx binary
+*.png binary
+*.xlsx binary
+*.pdf binary
+*.gpkg binary

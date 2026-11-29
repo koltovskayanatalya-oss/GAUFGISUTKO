@@ -20,6 +20,7 @@
 import os
 import sys
 import time
+from pathlib import Path
 import geopandas as gpd
 import numpy as np
 import pandas as pd
@@ -28,11 +29,16 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 from shapely.geometry import Point
 
+_REPO = Path(__file__).resolve().parents[2]
+if str(_REPO) not in sys.path:
+    sys.path.insert(0, str(_REPO))
+import config as cfg
+
 sys.stdout.reconfigure(encoding="utf-8")
 
-ROUTING_GPKG = r"E:\_ФГИС УТКО\WORK\FGISUTKO_24_11_2026\stage1_routing.gpkg"
-GRAPH_GPKG = r"E:\_ФГИС УТКО\WORK\FGISUTKO_24_11_2026\stage1_road_graph.gpkg"
-OUT_OD_CSV = r"E:\_ФГИС УТКО\GAUFGISUTKO_repo\scripts\analysis\od_matrix_summary_check.csv"
+ROUTING_GPKG = str(cfg.ROUTING_GPKG)
+GRAPH_GPKG = str(cfg.GRAPH_GPKG)
+OUT_OD_CSV = str(cfg.ANALYSIS_DIR / "od_matrix_summary_check.csv")
 GEOD = Geod(ellps="WGS84")
 
 

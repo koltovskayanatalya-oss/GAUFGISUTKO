@@ -4,9 +4,16 @@
 массой образования ТКО из реестра МО ФГИС УТКО. 'По заявкам' = 0 в базовом варианте."""
 import sqlite3, sys, importlib.util, re
 from collections import defaultdict
+from pathlib import Path
 import pandas as pd
+
+_REPO = Path(__file__).resolve().parents[2]
+if str(_REPO) not in sys.path:
+    sys.path.insert(0, str(_REPO))
+import config as cfg
+
 sys.stdout.reconfigure(encoding='utf-8')
-BASE = r"e:\_ФГИС УТКО"
+BASE = str(cfg.BASE_DIR)
 def load(n, f):
     sp = importlib.util.spec_from_file_location(n, BASE + r"\GAUFGISUTKO_repo\scripts\pipeline\\" + f)
     m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m); return m

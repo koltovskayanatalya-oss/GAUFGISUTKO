@@ -11,12 +11,18 @@
 """
 import sqlite3, sys, importlib.util
 from collections import defaultdict
+from pathlib import Path
 import pandas as pd
 
+_REPO = Path(__file__).resolve().parents[2]
+if str(_REPO) not in sys.path:
+    sys.path.insert(0, str(_REPO))
+import config as cfg
+
 sys.stdout.reconfigure(encoding='utf-8')
-BASE = r"E:\_ФГИС УТКО"
-SCR = BASE + r"\GAUFGISUTKO_repo\scripts"
-GPKG = BASE + r"\Слияние all резервная копия.gpkg"
+BASE = str(cfg.BASE_DIR)
+SCR = str(cfg.REPO_ROOT / "scripts")
+GPKG = str(cfg.BACKUP_GPKG)
 
 
 def load(name, rel):

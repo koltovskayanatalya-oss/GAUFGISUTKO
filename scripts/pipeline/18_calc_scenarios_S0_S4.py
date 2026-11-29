@@ -27,18 +27,24 @@ import os
 import sqlite3
 import sys
 import time
+from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 
+_REPO = Path(__file__).resolve().parents[2]
+if str(_REPO) not in sys.path:
+    sys.path.insert(0, str(_REPO))
+import config as cfg
+
 sys.stdout.reconfigure(encoding="utf-8")
 
-WORK_DIR = os.environ.get("GAU_WORK_DIR", r"E:\_ФГИС УТКО\WORK\FGISUTKO_24_11_2026")
-REPO_DIR = os.environ.get("GAU_REPO_DIR", r"E:\_ФГИС УТКО\GAUFGISUTKO_repo")
-ROUTING_GPKG = os.path.join(WORK_DIR, "stage1_routing.gpkg")
-GRAPH_GPKG = os.path.join(WORK_DIR, "stage1_road_graph.gpkg")
-AN_DIR = os.path.join(REPO_DIR, "scripts", "analysis")
+WORK_DIR = str(cfg.WORK_DIR)
+REPO_DIR = str(cfg.REPO_ROOT)
+ROUTING_GPKG = str(cfg.ROUTING_GPKG)
+GRAPH_GPKG = str(cfg.GRAPH_GPKG)
+AN_DIR = str(cfg.ANALYSIS_DIR)
 
 STREAM_SHORT = {
     "Для совместного накопления ТКО": "СТКО",

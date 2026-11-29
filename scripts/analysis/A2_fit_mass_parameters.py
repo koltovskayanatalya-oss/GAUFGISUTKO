@@ -4,9 +4,16 @@
 c = Kзап*плотность (т/м3 за вывоз), alpha<1 учитывает, что при частом вывозе контейнер заполняется не полностью.
 Коряжма исключена из подбора (нехватка данных МНО). Сохраняет rows-таблицу для проверок."""
 import sqlite3, sys, importlib.util, re, itertools
+from pathlib import Path
 import numpy as np, pandas as pd
+
+_REPO = Path(__file__).resolve().parents[2]
+if str(_REPO) not in sys.path:
+    sys.path.insert(0, str(_REPO))
+import config as cfg
+
 sys.stdout.reconfigure(encoding='utf-8')
-BASE = r"e:\_ФГИС УТКО"
+BASE = str(cfg.BASE_DIR)
 def load(n, f):
     sp = importlib.util.spec_from_file_location(n, BASE + r"\GAUFGISUTKO_repo\scripts\pipeline\\" + f)
     m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m); return m
