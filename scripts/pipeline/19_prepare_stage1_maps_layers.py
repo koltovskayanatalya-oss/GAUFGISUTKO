@@ -9,8 +9,8 @@
 Выходные слои в stage1_routing.gpkg:
   - facility_load_points : 46 ОИ со сводкой нагрузок по сценариям S0–S4 и перегрузами
   - mo_scenario_metrics  : полигоны МО_2 с модельными/факт показателями, плечом и т·км
-  - flow_lines_S0, flow_lines_S1, flow_lines_S2, flow_lines_S4 : агрегированные
-    линии потоков («НП/МО -> ОИ») с тоннажем и флагом перенаправления
+  - flow_lines_S0, flow_lines_S1, flow_lines_S2, flow_lines_S3, flow_lines_S4 : агрегированные
+    линии потоков («НП/МО -> ОИ» и 2-е плечо для S1/S3) с тоннажем и флагом перенаправления
 
 Выходные карты (01_Этап_1_Сценарная_логистика/maps/):
   - E1_K01_mno_mass.png
@@ -106,8 +106,8 @@ def build_flow_lines(df_asg, mno_pts_gdf, fac_gdf, scenario_id):
             "leg_type": "leg1_to_oi",
         })
 
-    # Для S1 добавляем 2-е плечо (transfer/processing -> disposal)
-    if scenario_id == "S1":
+    # Для двухплечевых сценариев (S1, S3) добавляем 2-е плечо (transfer/processing -> disposal)
+    if scenario_id in ("S1", "S3"):
         sub2 = sub[(sub["leg2_km"] > 0) & sub["leg2_facility_id"].notna()]
         grp2 = sub2.groupby(["leg1_facility_id", "leg2_facility_id"], as_index=False).agg(
             mass_model_t=("mass_model_t", "sum"),
@@ -204,8 +204,9 @@ def main():
     fl_s0 = build_flow_lines(df_asg, mno_pts, fac_act, "S0")
     fl_s1 = build_flow_lines(df_asg, mno_pts, fac_act, "S1")
     fl_s2 = build_flow_lines(df_asg, mno_pts, fac_act, "S2")
+    fl_s3 = build_flow_lines(df_asg, mno_pts, fac_act, "S3")
     fl_s4 = build_flow_lines(df_asg, mno_pts, fac_act, "S4")
-    for lyr, gdf_l in [("flow_lines_S0", fl_s0), ("flow_lines_S1", fl_s1), ("flow_lines_S2", fl_s2), ("flow_lines_S4", fl_s4)]:
+    for lyr, gdf_l in [("flow_lines_S0", fl_s0), ("flow_lines_S1", fl_s1), ("flow_lines_S2", fl_s2), ("flow_lines_S3", fl_s3), ("flow_lines_S4", fl_s4)]:
         gdf_l.to_file(ROUTING_GPKG, layer=lyr, driver="GPKG")
     print(f"Слои сохранены в {ROUTING_GPKG} ({time.time()-t0:.1f} с). Генерация PNG-карт...", flush=True)
 

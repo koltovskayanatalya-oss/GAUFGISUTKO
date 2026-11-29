@@ -2,7 +2,7 @@
 """
 20_load_flow_layers_in_qgis.py
 
-Загружает и оформляет в текущем проекте QGIS слои потоков (S0, S1, S2, S4),
+Загружает и оформляет в текущем проекте QGIS слои потоков всех сценариев (S0, S1, S2, S3, S4),
 нагрузок объектов инфраструктуры, метрик МО и дорожного графа для визуальной
 проверки и приёмки Этапа 1 перед переходом к Этапу 2.
 
@@ -93,7 +93,7 @@ def main():
             QgsRendererCategory(1, s_unp, "Грунтовые / лесные"),
         ]))
 
-    # 3. Потоки S0, S1, S4 (отключены по умолчанию — переключайте галочкой для сравнения)
+    # 3. Потоки S0, S1, S3, S4 (отключены по умолчанию — переключайте галочкой для сравнения)
     vl_s0 = add_gpkg_layer(ROUTING_GPKG, "flow_lines_S0", "Потоки S0 (базовый без лимитов)", grp, visible=False)
     if vl_s0:
         vl_s0.setRenderer(QgsSingleSymbolRenderer(QgsLineSymbol.createSimple({"color": "#2563eb", "width": "0.55"})))
@@ -103,6 +103,13 @@ def main():
         vl_s1.setRenderer(QgsCategorizedSymbolRenderer("leg_type", [
             QgsRendererCategory("leg1_to_oi", QgsLineSymbol.createSimple({"color": "#0284c7", "width": "0.45"}), "Плечо 1 (МНО → ОИ)"),
             QgsRendererCategory("leg2_bulk", QgsLineSymbol.createSimple({"color": "#7c3aed", "width": "1.1"}), "Плечо 2 (МПС/обр. → полигон)"),
+        ]))
+
+    vl_s3 = add_gpkg_layer(ROUTING_GPKG, "flow_lines_S3", "Потоки S3 (плановая схема ТСОО А.22–А.23)", grp, visible=False)
+    if vl_s3:
+        vl_s3.setRenderer(QgsCategorizedSymbolRenderer("leg_type", [
+            QgsRendererCategory("leg1_to_oi", QgsLineSymbol.createSimple({"color": "#d97706", "width": "0.45"}), "Плечо 1 ТСОО (МНО → ОИ)"),
+            QgsRendererCategory("leg2_bulk", QgsLineSymbol.createSimple({"color": "#b45309", "width": "1.1"}), "Плечо 2 ТСОО (МПС → полигон)"),
         ]))
 
     vl_s4 = add_gpkg_layer(ROUTING_GPKG, "flow_lines_S4", "Потоки S4 (факт по А.18 + 2025 г.)", grp, visible=False)
@@ -150,7 +157,7 @@ def main():
     print("=" * 72)
     print("ЗАГРУЖЕНА ГРУППА СЛОЁВ ПОТОКОВ В QGIS:", GROUP_NAME)
     print("Включены по умолчанию: МО, Потоки S2 (красным — перенаправления), ОИ (нагрузки S0–S2).")
-    print("Для сравнения переключите галочки на S0 (базовый), S1 (2 плеча), S4 (факт) и графе.")
+    print("Для сравнения сценариев переключите галочки на S0 (базовый), S1 (2 плеча), S3 (ТСОО), S4 (факт) и графе.")
     print("=" * 72)
 
 
