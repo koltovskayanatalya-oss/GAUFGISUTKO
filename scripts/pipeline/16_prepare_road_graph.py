@@ -5,8 +5,8 @@
 ШАГИ 5–6 ДОРОЖНОЙ КАРТЫ: подготовка, топологическая очистка (noding),
 расчёт геодезических длин (WGS 84) и проверка связности графа с Геопортала.
 
-Вход:  E:/_ФГИС УТКО/Дорожная сеть/Граф дорог c Геопортала/lines_Граф дорог.shp
-Выход: E:/_ФГИС УТКО/WORK/FGISUTKO_24_11_2026/stage1_road_graph.gpkg
+Вход:  cfg.ROAD_SHP (`lines_Граф дорог.shp`)
+Выход: cfg.GRAPH_GPKG (`stage1_road_graph.gpkg`)
          - road_edges (линии с length_m, length_km, speed_kmh, travel_time_min, is_unpaved, comp_id, u_node, v_node)
          - road_nodes (узлы с node_id, comp_id, degree)
 
@@ -16,6 +16,7 @@
 import os
 import sys
 import time
+from pathlib import Path
 import geopandas as gpd
 import networkx as nx
 import pandas as pd
@@ -24,10 +25,15 @@ from shapely import STRtree
 from shapely.geometry import LineString, MultiLineString, Point
 from shapely.ops import split
 
+_REPO = Path(__file__).resolve().parents[2]
+if str(_REPO) not in sys.path:
+    sys.path.insert(0, str(_REPO))
+import config as cfg
+
 sys.stdout.reconfigure(encoding="utf-8")
 
-SRC_SHP = r"E:\_ФГИС УТКО\Дорожная сеть\Граф дорог c Геопортала\lines_Граф дорог.shp"
-OUT_GPKG = r"E:\_ФГИС УТКО\WORK\FGISUTKO_24_11_2026\stage1_road_graph.gpkg"
+SRC_SHP = str(cfg.ROAD_SHP)
+OUT_GPKG = str(cfg.GRAPH_GPKG)
 GEOD = Geod(ellps="WGS84")
 
 UNPAVED_SET = {

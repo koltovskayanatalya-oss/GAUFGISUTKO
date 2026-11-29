@@ -24,13 +24,42 @@
 """
 import csv
 import os
+import sys
 import traceback
 from collections import Counter, defaultdict
+from pathlib import Path
+
+
+def _load_cfg():
+    cands = []
+    if "GAU_REPO_DIR" in os.environ:
+        cands.append(Path(os.environ["GAU_REPO_DIR"]))
+    try:
+        cands.append(Path(__file__).resolve().parents[2])
+    except NameError:
+        pass
+    try:
+        from qgis.core import QgsProject
+        hp = Path(QgsProject.instance().homePath())
+        cands.extend([hp, hp.parent / "GAUFGISUTKO_repo", hp.parent.parent / "GAUFGISUTKO_repo"])
+    except Exception:
+        pass
+    cands.extend([Path.cwd(), *[p.parent / "GAUFGISUTKO_repo" for p in Path.cwd().parents]])
+    for p in cands:
+        if (p / "config.py").exists():
+            if str(p) not in sys.path:
+                sys.path.insert(0, str(p))
+            import config as cfg
+            return cfg
+    raise FileNotFoundError("Не найден config.py (задайте GAU_REPO_DIR или положите скрипт в GAUFGISUTKO_repo)")
+
+
+_cfg = _load_cfg()
 
 # ================== ПАРАМЕТРЫ ==================
 LAYER_NAME = "Слияние_all"
-NP_GEOJSON = r"E:/_ФГИС УТКО/WORK/FGISUTKO_24_11/Готовые нас.пункты, граница АО, мун. деление 1 и 2 Geojson/naselennye_punkty_AO_11072026.geojson"
-OUT_DIR = r"E:/_ФГИС УТКО/GAUFGISUTKO_repo/scripts/analysis"
+NP_GEOJSON = str(_cfg.NP_GEOJSON)
+OUT_DIR = str(_cfg.ANALYSIS_DIR)
 NEAR_MAX_M = 500.0
 WRITE_TO_LAYER = True
 # ===============================================

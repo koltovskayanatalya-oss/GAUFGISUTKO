@@ -7,7 +7,7 @@
 проверки и приёмки Этапа 1 перед переходом к Этапу 2.
 
 Запуск в QGIS Python Console:
-  exec(compile(Path('E:/_ФГИС УТКО/GAUFGISUTKO_repo/scripts/pipeline/20_load_flow_layers_in_qgis.py').read_text(encoding='utf-8'), '20_load_flow_layers_in_qgis.py', 'exec'))
+  exec(compile(Path('scripts/pipeline/20_load_flow_layers_in_qgis.py').read_text(encoding='utf-8'), '20_load_flow_layers_in_qgis.py', 'exec'))
 """
 from qgis.core import (
     QgsProject,
@@ -24,11 +24,38 @@ from qgis.core import (
     QgsTextBufferSettings,
 )
 import os
+import sys
+from pathlib import Path
 from qgis.PyQt.QtGui import QColor, QFont
 
-WORK_DIR = os.environ.get("GAU_WORK_DIR", r"E:\_ФГИС УТКО\WORK\FGISUTKO_24_11_2026")
-ROUTING_GPKG = os.path.join(WORK_DIR, "stage1_routing.gpkg")
-GRAPH_GPKG = os.path.join(WORK_DIR, "stage1_road_graph.gpkg")
+
+def _load_cfg():
+    cands = []
+    if "GAU_REPO_DIR" in os.environ:
+        cands.append(Path(os.environ["GAU_REPO_DIR"]))
+    try:
+        cands.append(Path(__file__).resolve().parents[2])
+    except NameError:
+        pass
+    try:
+        hp = Path(QgsProject.instance().homePath())
+        cands.extend([hp, hp.parent / "GAUFGISUTKO_repo", hp.parent.parent / "GAUFGISUTKO_repo"])
+    except Exception:
+        pass
+    cands.extend([Path.cwd(), *[p.parent / "GAUFGISUTKO_repo" for p in Path.cwd().parents]])
+    for p in cands:
+        if (p / "config.py").exists():
+            if str(p) not in sys.path:
+                sys.path.insert(0, str(p))
+            import config as cfg
+            return cfg
+    raise FileNotFoundError("Не найден config.py (задайте GAU_REPO_DIR или положите скрипт в GAUFGISUTKO_repo)")
+
+
+_cfg = _load_cfg()
+WORK_DIR = str(_cfg.WORK_DIR)
+ROUTING_GPKG = str(_cfg.ROUTING_GPKG)
+GRAPH_GPKG = str(_cfg.GRAPH_GPKG)
 GROUP_NAME = "Этап 1 — Потоки и сценарии S0–S4 (приёмка)"
 
 

@@ -1,0 +1,4 @@
+# Local out-of-repo GeoPackage SHA-256 manifest (excluded from CHECKSUMS.sha256)
+41d8ef180b3920ee7566c0818677b33d106e90bcf74e1b8b61c8294297b20b08  stage1_routing.gpkg  # size=49082368
+07837ee4804807521a150f982772406cf3e845c6cf8aa85c92d6d1932e4b36fb  stage1_road_graph.gpkg  # size=168079360
+b7570d4836b81518c23fab168c9f4004e4e46414931f03992fdb33deb2a51e7d  settlement_mass_points.gpkg  # size=417792

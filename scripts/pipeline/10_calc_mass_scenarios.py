@@ -25,12 +25,41 @@
 import csv
 import os
 import re
+import sys
 import traceback
 from collections import defaultdict
+from pathlib import Path
+
+
+def _load_cfg():
+    cands = []
+    if "GAU_REPO_DIR" in os.environ:
+        cands.append(Path(os.environ["GAU_REPO_DIR"]))
+    try:
+        cands.append(Path(__file__).resolve().parents[2])
+    except NameError:
+        pass
+    try:
+        from qgis.core import QgsProject
+        hp = Path(QgsProject.instance().homePath())
+        cands.extend([hp, hp.parent / "GAUFGISUTKO_repo", hp.parent.parent / "GAUFGISUTKO_repo"])
+    except Exception:
+        pass
+    cands.extend([Path.cwd(), *[p.parent / "GAUFGISUTKO_repo" for p in Path.cwd().parents]])
+    for p in cands:
+        if (p / "config.py").exists():
+            if str(p) not in sys.path:
+                sys.path.insert(0, str(p))
+            import config as cfg
+            return cfg
+    raise FileNotFoundError("Не найден config.py (задайте GAU_REPO_DIR или положите скрипт в GAUFGISUTKO_repo)")
+
+
+_cfg = _load_cfg()
 
 # ================== ПАРАМЕТРЫ ==================
 LAYER_NAME = "Слияние_all"
-REFERENCE_CSV = r"E:/_ФГИС УТКО/GAUFGISUTKO_repo/scripts/analysis/reference_official_by_mo.csv"
+REFERENCE_CSV = str(_cfg.ANALYSIS_DIR / "reference_official_by_mo.csv")
 
 # поток -> (Kзап, ρ т/м3)
 PARAMS_BASE = {"СТКО": (0.75, 0.22), "РТКО": (0.75, 0.22), "КГО": (0.60, 0.15)}

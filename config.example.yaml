@@ -2,5 +2,7 @@
 # Альтернатива: задать переменные окружения GAU_REPO_DIR, GAU_WORK_DIR, GAU_DATA_DIR, GAU_ROAD_DIR
 
 work_dir: "../WORK/FGISUTKO_24_11_2026"
+work_legacy_dir: "../WORK"
 data_dir: "../Данные ФГИС УТКО"
 road_dir: "../Дорожная сеть"
+backup_gpkg: "../Слияние all резервная копия.gpkg"
