@@ -23,10 +23,12 @@ from qgis.core import (
     QgsTextFormat,
     QgsTextBufferSettings,
 )
+import os
 from qgis.PyQt.QtGui import QColor, QFont
 
-ROUTING_GPKG = r"E:\_ФГИС УТКО\WORK\FGISUTKO_24_11_2026\stage1_routing.gpkg"
-GRAPH_GPKG = r"E:\_ФГИС УТКО\WORK\FGISUTKO_24_11_2026\stage1_road_graph.gpkg"
+WORK_DIR = os.environ.get("GAU_WORK_DIR", r"E:\_ФГИС УТКО\WORK\FGISUTKO_24_11_2026")
+ROUTING_GPKG = os.path.join(WORK_DIR, "stage1_routing.gpkg")
+GRAPH_GPKG = os.path.join(WORK_DIR, "stage1_road_graph.gpkg")
 GROUP_NAME = "Этап 1 — Потоки и сценарии S0–S4 (приёмка)"
 
 

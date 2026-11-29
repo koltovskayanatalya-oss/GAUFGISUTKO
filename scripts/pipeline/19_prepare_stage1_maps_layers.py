@@ -38,11 +38,13 @@ from shapely.geometry import LineString
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-ROUTING_GPKG = r"E:\_ФГИС УТКО\WORK\FGISUTKO_24_11_2026\stage1_routing.gpkg"
-GRAPH_GPKG = r"E:\_ФГИС УТКО\WORK\FGISUTKO_24_11_2026\stage1_road_graph.gpkg"
-SETTL_GPKG = r"E:\_ФГИС УТКО\WORK\FGISUTKO_24_11_2026\settlement_mass_points.gpkg"
-MAPS_DIR = r"E:\_ФГИС УТКО\GAUFGISUTKO_repo\01_Этап_1_Сценарная_логистика\maps"
-AN_DIR = r"E:\_ФГИС УТКО\GAUFGISUTKO_repo\scripts\analysis"
+WORK_DIR = os.environ.get("GAU_WORK_DIR", r"E:\_ФГИС УТКО\WORK\FGISUTKO_24_11_2026")
+REPO_DIR = os.environ.get("GAU_REPO_DIR", r"E:\_ФГИС УТКО\GAUFGISUTKO_repo")
+ROUTING_GPKG = os.path.join(WORK_DIR, "stage1_routing.gpkg")
+GRAPH_GPKG = os.path.join(WORK_DIR, "stage1_road_graph.gpkg")
+SETTL_GPKG = os.path.join(WORK_DIR, "settlement_mass_points.gpkg")
+MAPS_DIR = os.path.join(REPO_DIR, "01_Этап_1_Сценарная_логистика", "maps")
+AN_DIR = os.path.join(REPO_DIR, "scripts", "analysis")
 
 MISSING_MOS = {
     "Пинежский муниципальный округ": "Пинежский (4 456 т)",
@@ -143,11 +145,34 @@ def setup_ax(ax, bounds, title, subtitle):
     ax.set_ylim(bounds[1] - 0.35, bounds[3] + 0.35)
     ax.set_facecolor("#f7f9fc")
     ax.grid(True, linestyle=":", linewidth=0.4, color="#cbd5e1", alpha=0.8)
-    ax.set_title(title, fontsize=12, fontweight="bold", loc="left", pad=18, color="#0f172a")
-    ax.text(0.0, 1.015, subtitle, transform=ax.transAxes, fontsize=8.5, color="#475569")
+    ax.set_title(title, fontsize=11.5, fontweight="bold", loc="left", pad=20, color="#0f172a")
+    ax.text(0.0, 1.015, subtitle, transform=ax.transAxes, fontsize=8.3, color="#475569")
     ax.tick_params(labelsize=7.5)
-    ax.set_xlabel("Долгота, °E (WGS 84)", fontsize=8)
+    ax.set_xlabel("Долгота, °E (WGS 84)   |   Источник: ФГИС УТКО, ГАУ АО «Геопортал», 2026 г.", fontsize=7.8)
     ax.set_ylabel("Широта, °N (WGS 84)", fontsize=8)
+
+    # Стрелка «Север» (правый нижний угол) и масштабная линейка 100 км (на ср. широте ~63°N, 1° lon ≈ 50.5 км)
+    ax.annotate(
+        "С\n↑",
+        xy=(0.965, 0.145),
+        xycoords="axes fraction",
+        ha="center",
+        va="center",
+        fontsize=9,
+        fontweight="bold",
+        color="#0f172a",
+        bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="#94a3b8", alpha=0.9),
+        zorder=20,
+    )
+    # 100 км ≈ 1.98° lon на 63°N -> отрезок в правом нижнем углу
+    x_bar1 = bounds[2] - 0.15
+    x_bar0 = x_bar1 - 1.98
+    y_bar = bounds[1] + 0.10
+    ax.plot([x_bar0, x_bar1], [y_bar, y_bar], color="#0f172a", lw=2.5, solid_capstyle="butt", zorder=20)
+    ax.plot([x_bar0, x_bar0 + 0.99], [y_bar, y_bar], color="#ffffff", lw=1.1, solid_capstyle="butt", zorder=21)
+    ax.text((x_bar0 + x_bar1) / 2, y_bar + 0.16, "0        50       100 км", ha="center", va="bottom",
+            fontsize=7.2, fontweight="bold", color="#0f172a",
+            bbox=dict(boxstyle="square,pad=0.12", fc="white", ec="none", alpha=0.75), zorder=20)
 
 
 def main():

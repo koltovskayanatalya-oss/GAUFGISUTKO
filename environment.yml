@@ -1,0 +1,16 @@
+name: gaufgisutko-stage1
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - qgis=3.40.14
+  - geopandas>=0.14
+  - shapely>=2.0
+  - scipy>=1.13
+  - pandas>=2.2
+  - numpy>=1.26
+  - pyproj>=3.6
+  - matplotlib>=3.8
+  - openpyxl>=3.1
+  - python-docx>=1.1
+  - pyyaml>=6.0

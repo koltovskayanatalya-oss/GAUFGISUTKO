@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this software or analytical methodology, please cite it as below."
+title: "GAUFGISUTKO: Сценарная ГИС-логистика твёрдых коммунальных отходов Архангельской области (Этап 1)"
+version: 1.0.0
+date-released: 2026-11-29
+url: "https://github.com/koltovskayanatalya-oss/GAUFGISUTKO"
+repository-code: "https://github.com/koltovskayanatalya-oss/GAUFGISUTKO"
+license: MIT
+authors:
+  - alias: "koltovskayanatalya-oss"
+    name: "Natalya Koltovskaya"
+keywords:
+  - municipal solid waste
+  - GIS
+  - network analysis
+  - OD matrix
+  - FGIS UTKO
+  - Arkhangelsk Oblast
